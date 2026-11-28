@@ -312,6 +312,53 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(sum(1 for ecu, _ in asked if ecu == 0x19), 1)
         self.assertEqual(asked[-1], (0x12, b"\x2c\x03\xf3\x00"))
 
+    def test_through_the_managers_most_tunnel(self):
+        # The manager without a gateway (its MOST tunnel): the DME answers, a
+        # unit the tunnel does not reach and requests over 16 bytes get no
+        # route. That unit is left out; the DME's reading goes on.
+        (self.files / "chassis.csv").write_text(
+            "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"
+            "front_share,,,19,4D20,1,u8,100,255,0,,\n")
+        gw = self.gateway()
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(ours.close)
+        asked = []
+
+        def manager():
+            while True:
+                try:
+                    data = ours.recv(2048)
+                except OSError:
+                    return
+                if not data:
+                    return
+                ecu, uds = data[1], data[6:]
+                asked.append((ecu, uds))
+                answer = gw.answer(ecu, uds) if ecu == 0x12 and len(uds) <= 16 else None
+                status = 0 if answer else 1 if ecu == 0x12 and len(uds) <= 16 else 3
+                ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([status, 2]) +
+                          (answer or b""))
+
+        threading.Thread(target=manager, daemon=True).start()
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}
+        app = App(env, diag_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"dme: through NBT Manager's diagnostics")
+        app.wait(r"dme: 19 4d20: NBT Manager has no route to this ECU: left out")
+        app.wait(r"dme: no batched reading \(2c 01 f300: no answer\); one request per value")
+        time.sleep(1.0)
+        reads = sum(1 for ecu, uds in asked if ecu == 0x12 and uds[:1] == b"\x22")
+        time.sleep(1.0)
+        self.assertGreater(sum(1 for ecu, uds in asked if ecu == 0x12 and uds[:1] == b"\x22"), reads)
+        self.assertEqual(app.stop(), 0)
+        # One session: the unit without a route ended neither it nor the reading.
+        self.assertEqual(sum(1 for line in app.seen if "through NBT Manager's diagnostics" in line), 1)
+        self.assertEqual(sum(1 for ecu, _ in asked if ecu == 0x19), 1)
+        self.assertEqual(gw.requests, [])
+
     def test_a_diesel_shows_dpf(self):
         gw = self.gateway(diesel=True)
         app = self.start(gw, discover=False)

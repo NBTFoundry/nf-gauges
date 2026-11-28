@@ -177,6 +177,7 @@ public:
         // NBT Manager's diagnostics (bridge 1.8 `diag`) when it grants them;
         // otherwise our own tester connection to the gateway.
         manager_ = diag_.init();
+        no_route_ = false;
         manager_error_[0] = '\0';
     }
 
@@ -278,6 +279,7 @@ public:
                           : s == D::kBusy    ? "another tester holds the gateway"
                                              : "NBT Manager's diagnostics failed";
         snprintf(manager_error_, sizeof(manager_error_), "%s", why);
+        no_route_ = s == D::kNoRoute;
         return s == D::kOk        ? HsfzLink::kOk
                : s == D::kTimeout ? HsfzLink::kTimeout
                : s == D::kRefused ? HsfzLink::kRefused
@@ -684,9 +686,12 @@ private:
     // this car, or asleep. Its values are left out after a few tries; the
     // DME's reading goes on.
     bool missed(const Item &head, HsfzLink::Result r) {
-        // Through the manager, a refusal: not in the package's policy.
-        const bool absent =
-            r == HsfzLink::kRefused && (manager_ || link_.refusal() == kHsfzBadTarget);
+        // Through the manager, a refusal: not in the package's policy; no
+        // route while the DME answers: the manager's way to the car (its MOST
+        // tunnel) does not reach that ECU.
+        const bool unreachable = manager_ && r == HsfzLink::kBroken && no_route_;
+        const bool absent = unreachable || (r == HsfzLink::kRefused &&
+                                            (manager_ || link_.refusal() == kHsfzBadTarget));
         if (head.ecu == kDmeAddress || (r != HsfzLink::kTimeout && !absent)) {
             return false;
         }
@@ -698,9 +703,10 @@ private:
             if (absent || ++it.misses >= kMaxMisses) {
                 it.dead = true;
                 nbt::app::log_info("dme: %02x %04x: %s: left out", it.ecu, it.did,
-                                   !absent    ? "no answer"
-                                   : manager_ ? "not in this package's diagnostics policy"
-                                              : "the gateway does not know this ECU");
+                                   !absent       ? "no answer"
+                                   : unreachable ? "NBT Manager has no route to this ECU"
+                                   : manager_    ? "not in this package's diagnostics policy"
+                                                 : "the gateway does not know this ECU");
                 if (it.def >= 0) {
                     update([](DmeStatus *s) { ++s->defined_failed; });
                 }
@@ -901,6 +907,7 @@ private:
     HsfzLink link_;
     nbt::app::Diag diag_;
     bool manager_;
+    bool no_route_; // the manager's last answer: no route
     char manager_error_[64];
     int tester_index_;
     DefinitionSet defs_;
