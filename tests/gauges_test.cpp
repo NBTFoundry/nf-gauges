@@ -13,7 +13,9 @@
 #include "hsfz.hpp"
 #include "hsfz_link.hpp"
 #include "obd.hpp"
+#include "phone_page.hpp"
 #include "sources.hpp"
+#include "ui.hpp"
 #include "units.hpp"
 
 using namespace gauges;
@@ -465,6 +467,46 @@ void test_plot() {
     CHECK(image[(8 * kW + 2) * 4 + 3] == 255 && image[(8 * kW + 6) * 4 + 3] == 0);
 }
 
+void test_phone_page() {
+    Sample samples[kChannelCount];
+    memset(samples, 0, sizeof(samples));
+    int out[16];
+    // The page's own values always, cylinders only with a value.
+    CHECK(page_channels(Ui::kEngine, false, samples, out, 16) == 5 && out[0] == kBoost);
+    CHECK(page_channels(Ui::kIgnition, false, samples, out, 16) == 1 && out[0] == kTiming);
+    samples[kCorr1 + 2].valid = true;
+    CHECK(page_channels(Ui::kIgnition, false, samples, out, 16) == 2 && out[1] == kCorr1 + 2);
+    CHECK(page_channels(Ui::kIgnition, true, samples, out, 16) == 8 && out[0] == kDpfLoad);
+    CHECK(page_channels(Ui::kTransmission, false, samples, out, 16) == 2);
+    samples[kFrontShare].valid = true;
+    CHECK(page_channels(Ui::kTransmission, false, samples, out, 16) == 3 && out[2] == kFrontShare);
+    CHECK(page_channels(Ui::kConnection, false, samples, out, 16) == 0);
+    CHECK(page_channels(Ui::kTemperatures, false, samples, out, 3) == 3);
+    samples[kVoltage].valid = true;
+    CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 1 && out[0] == kVoltage);
+    // Names, both ways; IGNITION is DPF on a diesel.
+    CHECK(!strcmp(phone_page_name(Ui::kFuelAir, false), "Fuel & air"));
+    CHECK(!strcmp(phone_page_name(Ui::kIgnition, true), "DPF"));
+    CHECK(phone_page_by_name("DPF", true) == Ui::kIgnition);
+    CHECK(phone_page_by_name("DPF", false) == -1);
+    CHECK(phone_page_by_name("Connection", false) == Ui::kConnection);
+    CHECK(phone_page_by_name("nope", false) == -1);
+    // A value line: display units, the top since the reset, a dash when stale.
+    Units metric = {false, false}, imperial = {true, false};
+    Sample boost = {85.0f, 0.0f, 120.0f, 1000, kDme, true};
+    char line[160];
+    phone_value_line(line, sizeof(line), kBoost, boost, -1.0f, metric, 2000);
+    CHECK(!strcmp(line, "BOOST: 0.85 bar, top 1.20"));
+    Sample coolant = {90.0f, 20.0f, 90.0f, 1000, kDme, true};
+    phone_value_line(line, sizeof(line), kCoolant, coolant, -1.0f, imperial, 2000);
+    CHECK(!strcmp(line, "COOLANT: 194 \xc2\xb0" "F"));
+    phone_value_line(line, sizeof(line), kCoolant, coolant, -1.0f, metric, 9000);
+    CHECK(!strcmp(line, "COOLANT: --"));
+    Sample gear = {3.0f, 0.0f, 3.0f, 1000, kCarData, true};
+    phone_value_line(line, sizeof(line), kGear, gear, 4.0f, metric, 2000);
+    CHECK(!strcmp(line, "GEAR: S3"));
+}
+
 int main() {
     test_hsfz_frames();
     test_hsfz_ident();
@@ -480,6 +522,7 @@ int main() {
     test_wheels();
     test_plot();
     test_transmission();
+    test_phone_page();
     if (g_failures) {
         fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);
         return 1;

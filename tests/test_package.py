@@ -50,6 +50,7 @@ class PackageTest(unittest.TestCase):
             self.assertIn("bridge-diag=12:read,13:read,18:read,19:read,29:read\n", out)
             self.assertIn("bridge-uses=show,controller\n", out)
             self.assertIn("bridge-files=csv|1|4\n", out)
+            self.assertIn("bridge-optional=status,live-settings,car-data,files,diag,touch,companion\n", out)
             # The car-data names are those src/sources.cpp reads.
             sources = (ROOT / "src/sources.cpp").read_text()
             line = [l for l in out.splitlines() if l.startswith("bridge-cds=")][0]

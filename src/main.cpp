@@ -20,6 +20,7 @@
 #include "nbt/app/video.hpp"
 #include "nbt/controller/input.hpp"
 #include "nbt/touch/input.hpp"
+#include "phone_page.hpp"
 #include "sources.hpp"
 #include "ui.hpp"
 #include "units.hpp"
@@ -239,6 +240,8 @@ int main(int argc, char **argv) {
     gauges::Dme dme(store);
     nbt::app::CarData car;
     const bool car_data = car.init();
+    gauges::PhonePage phone;
+    nbt::app::log_info("phone page %s", user && phone.init() ? "on" : "off");
     if (user) {
         dme.set_definitions(*defs);
         dme.set_debug(config.debug);
@@ -288,6 +291,14 @@ int main(int argc, char **argv) {
         if (in.leave) {
             nbt::app::log_info("BACK: closing");
             break;
+        }
+        int phone_page = 0;
+        const gauges::PhonePage::Action tapped = phone.next(ui.diesel(), &phone_page);
+        if (tapped == gauges::PhonePage::kShowPage && phone_page != ui.page()) {
+            ui.show_page(phone_page);
+            save_page(lifecycle.data_dir(), ui.page());
+        } else if (tapped == gauges::PhonePage::kResetPeaks) {
+            in.reset = true;
         }
         if (in.turn) {
             ui.turn(in.turn);
@@ -343,6 +354,18 @@ int main(int argc, char **argv) {
             ui_in.defs_error = defs->error_count ? defs->errors[0] : "";
             ui_in.version = gauges_version;
             ui.update(ui_in);
+            gauges::PhoneInput phone_in;
+            phone_in.samples = samples;
+            phone_in.now_ms = now;
+            phone_in.page = ui.page();
+            phone_in.diesel = ui.diesel();
+            phone_in.status = status;
+            phone_in.dme = &dme_status;
+            phone_in.car_data = car_data;
+            phone_in.car_data_fresh = now < car_fresh_until;
+            phone_in.units = config.units;
+            phone_in.version = gauges_version;
+            phone.show(phone_in, in.turn != 0 || tapped != gauges::PhonePage::kNone);
             lv_timer_handler();
             if (display.take_frame()) {
                 display.draw(width, height);

@@ -7,7 +7,8 @@
 # data (the names src/sources.cpp reads, in that order), definition files
 # (`files`: CSV, README "Definition files"), live settings, a status line and
 # the manager's diagnostics, read-only: DME, second DME, gearbox, transfer case
-# and DSC (`diag`; without it, its own tester connection to the gateway).
+# and DSC (`diag`; without it, its own tester connection to the gateway), and a
+# page in the phone app (`companion`: src/phone_page.cpp).
 --app
 gauges
 --compat
@@ -17,7 +18,7 @@ nbt_6.5_armv7
 --bridge-uses
 show,controller
 --bridge-optional
-status,live-settings,car-data,files,diag,touch
+status,live-settings,car-data,files,diag,touch,companion
 --bridge-diag
 12:read,13:read,18:read,19:read,29:read
 --bridge-cds

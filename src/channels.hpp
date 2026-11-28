@@ -178,6 +178,10 @@ private:
     Sample samples_[kChannelCount];
 };
 
+/* The MORE page's channels: the definition files' own first, then the
+ * built-in values not on another page that have a value; at most `max`. */
+int more_channels(const Sample *samples, int *out, int max);
+
 /* Whether a sample is current: valid and set less than `max_age_ms` ago. */
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms = Store::kStaleMs);
 

@@ -676,22 +676,9 @@ void update_cylinders(const UiInput &in) {
 
 // --- MORE: custom values first, then whatever else answers ---
 
-const int kMoreOrder[] = {kSpeed,     kTorque,    kVoltage,   kOilPressure, kFuelLow,
-                          kLambdaTarget, kMap,    kBaro,      kTrimShort,   kTrimLong,
-                          kPedal,     kCatalyst};
-
 void update_more(const UiInput &in) {
-    int chosen[kMoreTiles], n = 0;
-    for (int c = kCustom1; c <= kCustomLast && n < kMoreTiles; ++c) {
-        if (custom_used(c)) {
-            chosen[n++] = c;
-        }
-    }
-    for (size_t i = 0; i < sizeof(kMoreOrder) / sizeof(kMoreOrder[0]) && n < kMoreTiles; ++i) {
-        if (in.samples[kMoreOrder[i]].valid) {
-            chosen[n++] = kMoreOrder[i];
-        }
-    }
+    int chosen[kMoreTiles];
+    const int n = more_channels(in.samples, chosen, kMoreTiles);
     for (int i = 0; i < kMoreTiles; ++i) {
         set_tile_channel(g.tiles[g.more_first + i], i < n ? chosen[i] : -1);
     }

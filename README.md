@@ -29,6 +29,17 @@ BMW AG; QNX is a trademark of BlackBerry Limited.
 
 Swipe left or right across the touch screen to turn one gauge page. The iDrive knob also turns pages. This package requires bridge 1.10.
 
+## Phone page
+
+In the NBT Manager phone app (Car › Gauges › Phone page), for a passenger:
+
+- the values of the page the car shows, with their highest since the reset;
+- **Page on the car**: changes the page on the iDrive screen;
+- **Reset peaks**, and where the values come from.
+
+The phone reads it every 2 seconds: a readout, not live gauges. Needs NBT
+Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
+
 ## Pages
 
 <table>

@@ -45,13 +45,16 @@ def xvfb():
 class App:
     """The application, its log (standard error) read by line."""
 
-    def __init__(self, env, args=(), pass_fds=(), diag_fd=None):
+    def __init__(self, env, args=(), pass_fds=(), diag_fd=None, page=None):
         full = {k: v for k, v in os.environ.items() if not k.startswith("NBT_")}
         full.update(env)
         command = [str(APP), *args]
         if diag_fd is not None:  # as descriptor 10, as the manager gives it
             command = ["bash", "-c", f'exec "$0" "$@" 10<&{diag_fd} {diag_fd}<&-', *command]
             pass_fds = (*pass_fds, diag_fd)
+        if page is not None:  # the phone page's file as descriptor 11
+            full["NBT_TEST_PAGE"] = str(page)
+            command = ["bash", "-c", 'exec "$0" "$@" 11<>"$NBT_TEST_PAGE"', *command]
         self.proc = subprocess.Popen(command, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.PIPE, env=full, pass_fds=pass_fds)
         self.lines, self.seen, self.buf = [], [], b""
@@ -386,6 +389,90 @@ class GatewayTest(unittest.TestCase):
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         self.assertEqual(gw.connections, 0)
+
+
+@unittest.skipUnless(os.access(APP, os.X_OK), f"{APP} not built")
+@unittest.skipUnless(shutil.which("Xvfb"), "Xvfb not installed")
+class PhonePageTest(unittest.TestCase):
+    """The page in the phone app (capability `companion`), with the demo drive:
+    the values of the car's page, the page chosen from the phone, Reset peaks."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="nbt-gauges-phone-"))
+        self.data = self.tmp / "data"
+        self.data.mkdir()
+        self.page_path, self.events = self.tmp / "page", self.tmp / "events"
+        self.page_path.write_bytes(b"")
+        self.sequence, self.lines = 0, []
+        self.x, self.display = xvfb()
+
+    def tearDown(self):
+        self.x.terminate()
+        self.x.wait(timeout=5)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def page(self):
+        return self.page_path.read_text()
+
+    def wait_page(self, text, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while text not in self.page():
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{text!r} not on the page:\n{self.page()}")
+            time.sleep(0.05)
+
+    def tap(self, widget, value=""):
+        """The phone's tap, as NBT Manager's worker writes it."""
+        self.sequence += 1
+        self.lines = (self.lines + [f"{self.sequence}\t{widget}\t{value}\n"])[-16:]
+        (self.tmp / "events.new").write_text("".join(self.lines))
+        os.rename(self.tmp / "events.new", self.events)
+
+    def start(self, companion=True):
+        env = {"NBT_LAUNCH": "user", "NBT_SETTING_SOURCE": "demo", "DISPLAY": self.display,
+               "LIBGL_ALWAYS_SOFTWARE": "1", "NBT_DATA_DIR": str(self.data),
+               "NBT_BRIDGE_CAPS": "show,companion" if companion else "show"}
+        if companion:  # as the host gives it to a package that declares it
+            env.update({"NBT_COMPANION_FD": "11", "NBT_COMPANION_EVENTS": str(self.events)})
+        app = App(env, page=self.page_path)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        return app
+
+    def test_values_page_choice_and_reset_from_the_phone(self):
+        app = self.start()
+        app.wait(r"phone page on")
+        self.wait_page("title\tGauges\n")
+        page = self.page()
+        self.assertIn("text\tValues from: Demo\n", page)
+        self.assertIn("choice\tpage\tPage on the car\tEngine\tEngine,Fuel & air,Temperatures,"
+                      "Ignition,Transmission,More,Connection\n", page)
+        self.assertRegex(page, r"text\tBOOST: -?\d+\.\d\d bar")
+        self.assertIn("button\treset\tReset peaks\n", page)
+
+        self.tap("page", "Temperatures")
+        app.wait(r"phone: page Temperatures")
+        self.wait_page("Page on the car\tTemperatures\t")
+        self.assertIn("text\tCOOLANT: ", self.page())
+        self.assertEqual((self.data / "page").read_text().strip(), "2")  # kept for the next start
+
+        self.tap("page", "Connection")
+        self.wait_page("text\tDME: off\n")
+        self.assertIn("text\tiDrive car data: not granted\n", self.page())
+
+        self.tap("reset")
+        app.wait(r"peaks reset")
+        self.tap("page", "Nowhere")  # not a page: left as it is
+        app.wait(r"phone: page Nowhere")
+        time.sleep(1.2)
+        self.assertIn("Page on the car\tConnection\t", self.page())
+        self.assertEqual(app.stop(), 0, app.seen[-20:])
+
+    def test_no_page_without_the_capability(self):
+        app = self.start(companion=False)
+        app.wait(r"phone page off")
+        time.sleep(1.0)
+        self.assertEqual(self.page(), "")
+        self.assertEqual(app.stop(), 0, app.seen[-20:])
 
 
 if __name__ == "__main__":

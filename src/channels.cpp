@@ -234,6 +234,27 @@ Sample Store::get(int channel) const {
     return s;
 }
 
+namespace {
+const int kMoreOrder[] = {kSpeed,        kTorque, kVoltage, kOilPressure, kFuelLow,
+                          kLambdaTarget, kMap,    kBaro,    kTrimShort,   kTrimLong,
+                          kPedal,        kCatalyst};
+} // namespace
+
+int more_channels(const Sample *samples, int *out, int max) {
+    int n = 0;
+    for (int c = kCustom1; c <= kCustomLast && n < max; ++c) {
+        if (custom_used(c)) {
+            out[n++] = c;
+        }
+    }
+    for (size_t i = 0; i < sizeof(kMoreOrder) / sizeof(kMoreOrder[0]) && n < max; ++i) {
+        if (samples[kMoreOrder[i]].valid) {
+            out[n++] = kMoreOrder[i];
+        }
+    }
+    return n;
+}
+
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms) {
     return sample.valid && now_ms - sample.at_ms < max_age_ms;
 }
