@@ -25,6 +25,10 @@ Part of [NBTFoundry](https://github.com/NBTFoundry). Not affiliated with or
 endorsed by BMW AG or BlackBerry Limited. BMW, iDrive and NBT are trademarks of
 BMW AG; QNX is a trademark of BlackBerry Limited.
 
+## Touch screen
+
+Swipe left or right across the touch screen to turn one gauge page. The iDrive knob also turns pages. This package requires bridge 1.10.
+
 ## Pages
 
 <table>

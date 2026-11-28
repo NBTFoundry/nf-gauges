@@ -146,6 +146,25 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(gw.close)
         return gw
 
+    def test_touch_swipe_turns_one_page(self):
+        sender, reader = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(sender.close)
+        self.addCleanup(reader.close)
+        app = App({"NBT_LAUNCH": "user", "NBT_SETTING_SOURCE": "demo", "DISPLAY": self.display,
+                   "LIBGL_ALWAYS_SOFTWARE": "1", "NBT_DATA_DIR": str(self.data),
+                   "NBT_BRIDGE_CAPS": "show,touch", "NBT_TOUCH_FD": str(reader.fileno())},
+                  pass_fds=(reader.fileno(),))
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"screens ready")
+        for seq, (phase, x) in enumerate(((1, 900), (2, 640), (3, 300))):
+            sender.send(struct.pack("<BBBBIHHBBHH", 84, 1, 1, 0, seq, 1280, 480, 0, phase, x, 200))
+        page = self.data / "page"
+        deadline = time.monotonic() + 5
+        while not page.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(page.read_text().strip(), "1")
+        self.assertEqual(app.stop(), 0)
+
     def test_finds_the_gateway_and_reads_the_standard_values_batched(self):
         gw = self.gateway()
         app = self.start(gw)

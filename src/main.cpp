@@ -19,6 +19,7 @@
 #include "nbt/app/log.hpp"
 #include "nbt/app/video.hpp"
 #include "nbt/controller/input.hpp"
+#include "nbt/touch/input.hpp"
 #include "sources.hpp"
 #include "ui.hpp"
 #include "units.hpp"
@@ -129,6 +130,23 @@ struct Input {
     bool reset, leave;
 };
 
+// A horizontal swipe turns one page. A cancelled or mostly vertical drag
+// leaves the page where it was.
+struct Swipe {
+    int width, start_x, start_y, pages;
+};
+void on_touch(void *context, const nbt::touch::Event &event) {
+    Swipe &swipe = *static_cast<Swipe *>(context);
+    if (event.phase == nbt::touch::Down) {
+        swipe.start_x = event.x;
+        swipe.start_y = event.y;
+    } else if (event.phase == nbt::touch::Up) {
+        const int dx = event.x - swipe.start_x, dy = event.y - swipe.start_y;
+        if (abs(dx) >= swipe.width / 8 && abs(dx) > 2 * abs(dy)) {
+            swipe.pages += dx < 0 ? 1 : -1;
+        }
+    }
+}
 void on_controller(void *context, const nbt_controller_wire_state &,
                    const nbt::controller::Event &event) {
     Input *in = static_cast<Input *>(context);
@@ -236,6 +254,8 @@ int main(int argc, char **argv) {
     }
     nbt::app::log_stage("running");
 
+    nbt::touch::Pointer pointer;
+    Swipe swipe = {width, 0, 0, 0};
     nbt::controller::Input controller;
     gauges::Sample *samples = new gauges::Sample[gauges::kChannelCount];
     const uint64_t start = nbt::app::monotonic_ms();
@@ -243,7 +263,9 @@ int main(int argc, char **argv) {
     int result = 0;
     while (!lifecycle.stopping()) {
         const uint64_t frame_start = nbt::app::monotonic_ms();
-        Input in = {0, false, false};
+        swipe.pages = 0;
+        pointer.poll(lifecycle.touch_fd(), width, height, &on_touch, &swipe);
+        Input in = {swipe.pages, false, false};
         if (lifecycle.controller_fd() >= 0) {
             controller.poll(lifecycle.controller_fd(), &on_controller, &in);
         }
