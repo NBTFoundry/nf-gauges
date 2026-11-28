@@ -61,7 +61,7 @@ curves), BACK to close.
   13, 18, 19, 29); on its own tester connection when they are not offered,
   to the gateway in `/var/opt/hmi/data/ID5/gateway-ip.txt` when other
   diagnostic tools on the head unit are set to one. Without a gateway, NBT
-  Manager goes through the head unit's MOST tunnel (manager after 0.6.0): an
+  Manager goes through the head unit's MOST tunnel (NBT Manager 0.7.0): an
   ECU it does not reach is left out, the DME's values go on.
 - **iDrive car data**: rpm, temperatures, torque, speed, acceleration, steering,
   gear, drive mode. Fills in when the DME is not reachable.
