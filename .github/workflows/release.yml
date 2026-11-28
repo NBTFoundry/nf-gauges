@@ -35,7 +35,7 @@ jobs:
 
   release:
     needs: pins
-    uses: NBTFoundry/manager/.github/workflows/app-release.yml@ab547b224ba85abc311118bd21cffac4463c6e99 # manager main after v0.5.8: catalog update
+    uses: NBTFoundry/manager/.github/workflows/app-release.yml@b7f3e841e7f1543bd57df9bdf0f63dc91a8ec748 # manager main after v0.5.8: catalog update
     permissions:
       contents: write
       packages: read
