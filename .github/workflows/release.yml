@@ -35,7 +35,7 @@ jobs:
 
   release:
     needs: pins
-    uses: NBTFoundry/manager/.github/workflows/app-release.yml@dee162a13ce98c4fb57f9a33bcf6c19d5232a568 # manager 0.6.0: bridge 1.10
+    uses: NBTFoundry/manager/.github/workflows/app-release.yml@7b0bb8d9ce148d80ebc7f18c45de95cca082e52b # manager 0.8.0: build image with sys/un.h
     permissions:
       contents: write
       packages: read
