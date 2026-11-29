@@ -178,6 +178,9 @@ public:
         // otherwise our own tester connection to the gateway.
         manager_ = diag_.init();
         no_route_ = false;
+        mode01_ = mode01_refused_ = false;
+        multi_pid_ = true;
+        no_mode01_[0] = '\0';
         manager_error_[0] = '\0';
     }
 
@@ -314,6 +317,42 @@ public:
         memcpy(record, answer + 3, n - 3);
         *size = n - 3;
         return HsfzLink::kOk;
+    }
+
+    // OBD mode 01 for one PID: its data in `record`, as read().
+    HsfzLink::Result read_pid(uint8_t ecu, uint8_t pid, uint8_t *record, size_t *size,
+                              uint8_t *nrc) {
+        const uint8_t req[2] = {0x01, pid};
+        uint8_t answer[512];
+        size_t n = 0;
+        *nrc = 0;
+        *size = 0;
+        const HsfzLink::Result r = ask(ecu, req, sizeof(req), answer, &n);
+        if (r != HsfzLink::kOk) {
+            return r;
+        }
+        uint8_t service = 0;
+        if (uds_negative(answer, n, &service, nrc)) {
+            return HsfzLink::kOk;
+        }
+        int offset = -1;
+        if (n < 2 || answer[0] != 0x41 || obd_split(answer + 1, n - 1, &pid, 1, &offset) != 1) {
+            *nrc = 0x10; // not the value we asked for
+            return HsfzLink::kOk;
+        }
+        *size = n - 1 - static_cast<size_t>(offset);
+        memcpy(record, answer + 1 + offset, *size);
+        return HsfzLink::kOk;
+    }
+
+    // How the logs name an item's identifier: "f40c", or "01 0c" in mode 01.
+    const char *item_name(const Item &it, char out[8]) const {
+        if (mode01_ && it.pid) {
+            snprintf(out, 8, "01 %02x", it.pid);
+        } else {
+            snprintf(out, 8, "%04x", it.did);
+        }
+        return out;
     }
 
     void run(const char *fixed_gateway, const char *extra, int diag_port,
@@ -482,6 +521,9 @@ private:
         update([&](DmeStatus *s) { snprintf(s->index, sizeof(s->index), "%s", text); });
         // Which standard values it gives.
         memset(supported_, 0, sizeof(supported_));
+        mode01_ = mode01_refused_ = false;
+        multi_pid_ = true;
+        no_mode01_[0] = '\0';
         bool any = false;
         for (unsigned base = 0; base <= 0xC0; base += 0x20) {
             r = read(kDmeAddress, static_cast<uint16_t>(0xF400 + base), record, &n, &nrc);
@@ -503,6 +545,13 @@ private:
                 break;
             }
         }
+        if (!any) {
+            const int found = mode01_support();
+            if (found < 0) {
+                return false;
+            }
+            any = found > 0;
+        }
         char list[96] = "";
         int count = 0;
         size_t used = 0;
@@ -514,12 +563,54 @@ private:
                 ++count;
             }
         }
-        nbt::app::log_info("dme: standard values: %s", any ? list : "none");
+        nbt::app::log_info("dme: standard values%s: %s", mode01_ ? " (OBD mode 01)" : "",
+                           any ? list : "none");
         update([&](DmeStatus *s) {
-            snprintf(s->standard, sizeof(s->standard), "%s", any ? list : "none");
+            snprintf(s->standard, sizeof(s->standard), "%s%s%s", any ? list : "none",
+                     !any && no_mode01_[0] ? ": " : "", any ? "" : no_mode01_);
             s->standard_count = count;
+            s->mode01 = mode01_;
         });
         return true;
+    }
+
+    // The standard values through J1979's own service (01 00, 01 20, ...),
+    // for a DME without the UDS identifiers. 1: some; 0: none (why in
+    // no_mode01_); -1: the link broke.
+    int mode01_support() {
+        uint8_t record[512], nrc = 0;
+        size_t n = 0;
+        for (unsigned base = 0; base <= 0xC0; base += 0x20) {
+            const HsfzLink::Result r =
+                read_pid(kDmeAddress, static_cast<uint8_t>(base), record, &n, &nrc);
+            if (r == HsfzLink::kBroken && !(manager_ && no_route_)) {
+                broken(r, "standard values (OBD mode 01)");
+                return -1;
+            }
+            if (r != HsfzLink::kOk || nrc || n < 4) {
+                if (base == 0) {
+                    mode01_refused_ = manager_ && r == HsfzLink::kRefused;
+                    snprintf(no_mode01_, sizeof(no_mode01_), "%s",
+                             mode01_refused_              ? "update NBT Manager (OBD mode 01)"
+                             : r == HsfzLink::kTimeout     ? "no answer to OBD mode 01"
+                             : r != HsfzLink::kOk          ? "OBD mode 01 not passed on"
+                             : nrc == 0x10 || n < 4        ? "OBD mode 01: unexpected answer"
+                                                           : "no OBD mode 01");
+                    nbt::app::log_info("dme: no OBD mode 01 either (01 00: %s)",
+                                       r == HsfzLink::kOk && nrc && nrc != 0x10 ? uds_nrc_text(nrc)
+                                       : r == HsfzLink::kOk                   ? "unexpected answer"
+                                       : r == HsfzLink::kTimeout              ? "no answer"
+                                                                              : error());
+                }
+                break;
+            }
+            mode01_ = true;
+            obd_support_set(supported_, static_cast<uint8_t>(base), record);
+            if (!obd_supported(supported_, static_cast<uint8_t>(base + 0x20))) {
+                break;
+            }
+        }
+        return mode01_ ? 1 : 0;
     }
 
     void add(uint8_t ecu, uint16_t did, uint8_t pid, int def, uint8_t size, bool fast) {
@@ -563,7 +654,11 @@ private:
             add(d.ecu, d.did, 0, i, d.size, channel_info(d.channel).fast);
         }
         if (!item_count_) {
-            state(DmeStatus::kWaiting, "nothing to read: no standard values, no definition file");
+            state(DmeStatus::kWaiting,
+                  mode01_refused_
+                      ? "nothing to read: no definition file; this DME's standard values need a "
+                        "newer NBT Manager (OBD mode 01)"
+                      : "nothing to read: no standard values, no definition file");
             pause(10000);
             return false;
         }
@@ -596,7 +691,7 @@ private:
         int entries[kMaxBatchEntries];
         for (int i = 0; i < item_count_ && batch_count_ < kMaxBatchEntries; ++i) {
             const Item &it = items_[i];
-            if (!it.fast || it.dead || it.ecu != kDmeAddress ||
+            if (!it.fast || it.dead || it.ecu != kDmeAddress || (mode01_ && it.pid) ||
                 batch_bytes_ + it.size > kMaxBatchBytes) {
                 continue;
             }
@@ -701,7 +796,8 @@ private:
             }
             if (absent || ++it.misses >= kMaxMisses) {
                 it.dead = true;
-                nbt::app::log_info("dme: %02x %04x: %s: left out", it.ecu, it.did,
+                char name[8];
+                nbt::app::log_info("dme: %02x %s: %s: left out", it.ecu, item_name(it, name),
                                    !absent       ? "no answer"
                                    : unreachable ? "NBT Manager has no route to this ECU"
                                    : manager_    ? "not in this package's diagnostics policy"
@@ -722,7 +818,8 @@ private:
             char text[64];
             hex(text, sizeof(text), record, size);
             if (log) {
-                nbt::app::log_info("dme: %02x %04x answers: %s", it.ecu, it.did, text);
+                char name[8];
+                nbt::app::log_info("dme: %02x %s answers: %s", it.ecu, item_name(it, name), text);
             }
             if (it.def >= 0) {
                 update([](DmeStatus *s) { ++s->defined_ok; });
@@ -747,7 +844,9 @@ private:
         Item &head = items_[first];
         uint8_t record[512], nrc = 0;
         size_t n = 0;
-        const HsfzLink::Result r = read(head.ecu, head.did, record, &n, &nrc);
+        const HsfzLink::Result r = mode01_ && head.pid
+                                       ? read_pid(head.ecu, head.pid, record, &n, &nrc)
+                                       : read(head.ecu, head.did, record, &n, &nrc);
         if (r != HsfzLink::kOk) {
             return missed(head, r) ? HsfzLink::kOk : r;
         }
@@ -763,8 +862,9 @@ private:
             }
             if (nrc) {
                 it.dead = true;
-                nbt::app::log_info("dme: %02x %04x refused (%s): left out", it.ecu, it.did,
-                                   uds_nrc_text(nrc));
+                char name[8];
+                nbt::app::log_info("dme: %02x %s refused (%s): left out", it.ecu,
+                                   item_name(it, name), uds_nrc_text(nrc));
                 if (it.def >= 0) {
                     update([](DmeStatus *s) { ++s->defined_failed; });
                 }
@@ -804,6 +904,69 @@ private:
         return r;
     }
 
+    // Mode 01: the fast standard values, up to six PIDs a request.
+    HsfzLink::Result read_pid_groups(uint64_t now) {
+        int group[kObdMaxPidsPerRequest];
+        int count = 0;
+        for (int i = 0; i <= item_count_; ++i) {
+            if (i < item_count_) {
+                const Item &it = items_[i];
+                if (!it.fast || !it.pid || it.dead || it.batched || !first_of(i)) {
+                    continue;
+                }
+                group[count++] = i;
+            }
+            if (count == kObdMaxPidsPerRequest || (i == item_count_ && count)) {
+                const HsfzLink::Result r =
+                    count == 1 ? read_items(group[0], now) : read_group(group, count, now);
+                if (r != HsfzLink::kOk || !multi_pid_) {
+                    return r;
+                }
+                count = 0;
+            }
+        }
+        return HsfzLink::kOk;
+    }
+
+    // One mode 01 request for several PIDs. A DME that leaves some out of
+    // the answer is asked one PID a request from then on.
+    HsfzLink::Result read_group(const int *group, int count, uint64_t now) {
+        uint8_t req[1 + kObdMaxPidsPerRequest] = {0x01};
+        for (int k = 0; k < count; ++k) {
+            req[1 + k] = items_[group[k]].pid;
+        }
+        uint8_t answer[512];
+        size_t n = 0;
+        const HsfzLink::Result r = ask(kDmeAddress, req, 1 + static_cast<size_t>(count), answer, &n);
+        if (r != HsfzLink::kOk) {
+            return r;
+        }
+        int offset[kObdMaxPidsPerRequest];
+        uint8_t service = 0, nrc = 0;
+        const bool negative = uds_negative(answer, n, &service, &nrc);
+        const int found = !negative && n >= 2 && answer[0] == 0x41
+                              ? obd_split(answer + 1, n - 1, req + 1, count, offset)
+                              : 0;
+        if (found < count) {
+            multi_pid_ = false;
+            char asked[24];
+            hex(asked, sizeof(asked), req + 1, static_cast<size_t>(count));
+            nbt::app::log_info("dme: one OBD value per request (01 %s: %d of %d answered%s%s)",
+                               asked, found, count, negative ? ", " : "",
+                               negative ? uds_nrc_text(nrc) : "");
+        }
+        for (int k = 0; k < count; ++k) {
+            if (found == 0 || offset[k] < 0) {
+                continue;
+            }
+            Item &it = items_[group[k]];
+            const ObdPid *info = obd_find(it.pid);
+            it.misses = 0;
+            store_item(it, answer + 1 + offset[k], info ? info->size : 0, false, now);
+        }
+        return HsfzLink::kOk;
+    }
+
     bool poll() {
         state(DmeStatus::kRunning);
         update([&](DmeStatus *s) {
@@ -827,10 +990,14 @@ private:
             if (batch_count_) {
                 r = read_batch(start);
             }
+            if (r == HsfzLink::kOk && mode01_ && multi_pid_) {
+                r = read_pid_groups(start);
+            }
             // Fast values not in the batch, each identifier once.
             for (int i = 0; i < item_count_ && r == HsfzLink::kOk; ++i) {
                 const Item &it = items_[i];
-                if (it.fast && !it.batched && !it.dead && first_of(i)) {
+                const bool grouped = mode01_ && multi_pid_ && it.pid;
+                if (it.fast && !it.batched && !it.dead && !grouped && first_of(i)) {
                     r = read_items(i, start);
                 }
             }
@@ -907,6 +1074,10 @@ private:
     nbt::app::Diag diag_;
     bool manager_;
     bool no_route_; // the manager's last answer: no route
+    bool mode01_;         // standard values through OBD mode 01, not 22 F4xx
+    bool mode01_refused_; // the manager does not pass mode 01 on (bridge < 1.12)
+    bool multi_pid_;      // the DME answers several PIDs in one mode 01 request
+    char no_mode01_[48];  // why mode 01 gives nothing
     char manager_error_[64];
     int tester_index_;
     DefinitionSet defs_;

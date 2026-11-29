@@ -362,6 +362,70 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(sum(1 for ecu, _ in asked if ecu == 0x19), 1)
         self.assertEqual(gw.requests, [])
 
+    def test_obd_mode01_when_the_dme_has_no_standard_identifiers(self):
+        gw = self.gateway(uds_obd=False)
+        app = self.start(gw, discover=False)
+        app.wait(r"dme: no standard values \(22 f400: request out of range\)")
+        line = app.wait(r"dme: standard values \(OBD mode 01\): ")
+        self.assertIn("05 0b 0c 0e 23 33 34 46 5c", line)
+        app.wait(r"dme: 12 01 0b answers: c8")
+        app.wait(r"dme: reading")
+        time.sleep(1.0)
+        self.assertEqual(app.stop(), 0)
+        services = {uds[0] for _, _, uds in gw.requests}
+        self.assertLessEqual(services, {0x01, 0x22, 0x2C})
+        # The fast values several to a request, never more than six.
+        multi = [uds for _, _, uds in gw.requests if uds[0] == 0x01 and len(uds) > 2]
+        self.assertGreater(len(multi), 10)
+        self.assertTrue(all(len(uds) <= 7 for uds in multi))
+        # No dynamic identifier built from identifiers it does not have.
+        self.assertFalse(any(uds[:2] == b"\x2c\x01" for _, _, uds in gw.requests))
+
+    def test_one_pid_per_request_when_the_dme_answers_only_the_first(self):
+        gw = self.gateway(uds_obd=False, multi=False)
+        app = self.start(gw, discover=False)
+        app.wait(r"dme: one OBD value per request \(01 [0-9a-f ]+: 1 of \d answered\)")
+        time.sleep(0.5)
+        singles = sum(1 for _, _, uds in gw.requests if uds == b"\x01\x0c")
+        time.sleep(1.0)
+        self.assertGreater(sum(1 for _, _, uds in gw.requests if uds == b"\x01\x0c"), singles + 3)
+        self.assertEqual(app.stop(), 0)
+        self.assertEqual(sum(1 for line in app.seen if "one OBD value per request" in line), 1)
+
+    def test_an_older_manager_that_does_not_pass_mode01_on(self):
+        # NBT Manager before bridge 1.12 refuses 0x01 as outside the policy:
+        # the page says to update it.
+        gw = self.gateway(uds_obd=False)
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(ours.close)
+
+        def manager():
+            while True:
+                try:
+                    data = ours.recv(2048)
+                except OSError:
+                    return
+                if not data:
+                    return
+                ecu, uds = data[1], data[6:]
+                answer = gw.answer(ecu, uds) if uds[0] != 0x01 else None
+                status = 0 if answer else 2
+                ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([status, 1]) +
+                          (answer or b""))
+
+        threading.Thread(target=manager, daemon=True).start()
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}
+        app = App(env, diag_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"dme: no OBD mode 01 either \(01 00: not in this package's diagnostics policy\)")
+        app.wait(r"dme: standard values: none")
+        app.wait(r"nothing to read: no definition file; this DME's standard values need a newer "
+                 r"NBT Manager \(OBD mode 01\)")
+        self.assertEqual(app.stop(), 0)
+
     def test_a_diesel_shows_dpf(self):
         gw = self.gateway(diesel=True)
         app = self.start(gw, discover=False)

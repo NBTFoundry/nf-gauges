@@ -1470,7 +1470,7 @@ void update_info(const UiInput &in) {
              "#8b96a5 DME#   %s\n"
              "#8b96a5 GATEWAY#   %s%s   tester %02x\n"
              "#8b96a5 DME INDEX#   %s\n"
-             "#8b96a5 STANDARD VALUES#   %s\n"
+             "#8b96a5 STANDARD VALUES#   %s%s\n"
              "#8b96a5 DEFINITION FILE#   %d values, %d answering, %d refused%s%s\n"
              "#8b96a5 REQUESTS#   %u, %u answered, %u timed out   #8b96a5 CONNECTIONS#   %u\n"
              "#8b96a5 LAST PROBLEM#   %s\n"
@@ -1478,7 +1478,7 @@ void update_info(const UiInput &in) {
              "#8b96a5 IDRIVE CAR DATA#   %s\n"
              "#8b96a5 VERSION#   %s",
              mode_text(in.mode), dme, d.gateway[0] ? d.gateway : "-", vin, d.tester,
-             d.index[0] ? d.index : "-", d.standard[0] ? d.standard : "-", in.defs_count,
+             d.index[0] ? d.index : "-", d.standard[0] ? d.standard : "-", d.mode01 ? "   (OBD mode 01)" : "", in.defs_count,
              d.defined_ok, d.defined_failed, in.defs_errors ? "   " : "", in.defs_errors ? in.defs_error : "",
              d.requests, d.answers, d.timeouts, d.reconnects, d.error[0] ? d.error : "none",
              d.searched[0] ? d.searched : "-",

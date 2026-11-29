@@ -3,7 +3,10 @@
 UDP (as on 6811) and diagnostic requests on TCP (as on 6801) the way the car's
 gateway and a DME do: an acknowledgement echoing each request, then the ECU's
 answer; an alive check after connecting; dynamically defined identifiers
-(2C 01/03 F300); negative answers for what it does not know.
+(2C 01/03 F300); OBD mode 01 (01 PID..., up to six); negative answers for what
+it does not know. `uds_obd=False` is a DME without the standard identifiers
+22 F4xx; `multi=False` one that answers only the first PID of a mode 01
+request.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -70,10 +73,12 @@ class Engine:
 
 
 class FakeGateway:
-    def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False):
+    def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
+                 uds_obd=True, multi=True):
         self.engine = Engine(diesel)
         self.refuse_tester = refuse_tester
         self.batch = batch
+        self.uds_obd, self.multi = uds_obd, multi
         self.lock = threading.Lock()
         self.requests = []          # (tester, target, uds bytes)
         self.alive_replies = []     # payloads of 0x13 frames
@@ -187,6 +192,15 @@ class FakeGateway:
                     return bytes([0x7F, 0x2C, 0x31])
                 self.dynamic = dynamic
                 return b"\x6c\x01\xf3\x00"
+        if sid == 0x01 and 2 <= len(uds) <= 7:
+            out = b""
+            for pid in uds[1:]:
+                data = self.pid(pid)
+                if data is not None:
+                    out += bytes([pid]) + data
+                if not self.multi:
+                    break
+            return b"\x41" + out if out else bytes([0x7F, 0x01, 0x12])
         if sid != 0x22 or len(uds) != 3:
             return bytes([0x7F, sid, 0x11])
         did = uds[1] << 8 | uds[2]
@@ -195,14 +209,18 @@ class FakeGateway:
             return bytes([0x7F, 0x22, 0x31])
         return b"\x62" + uds[1:3] + record
 
-    def record(self, did):
+    def pid(self, pid):
+        """A standard value's data bytes (support bitmaps at 0x00, 0x20...)."""
         standard = self.engine.standard()
+        if pid & 0x1F == 0:
+            return support_bits(sorted(standard), pid)
+        return standard.get(pid)
+
+    def record(self, did):
         if did == 0xF150:
             return b"\x00\x00\x2b\x01"
-        if did & 0xFF1F == 0xF400:  # support: F400, F420, ...
-            return support_bits(sorted(standard), did & 0xFF)
-        if did >> 8 == 0xF4 and (did & 0xFF) in standard:
-            return standard[did & 0xFF]
+        if did >> 8 == 0xF4:
+            return self.pid(did & 0xFF) if self.uds_obd else None
         if did in self.engine.defined():
             return self.engine.defined()[did]
         if did == 0xF300 and self.dynamic:

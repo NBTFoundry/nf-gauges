@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
-// The standard OBD-II values an engine computer gives over UDS: data
+// The standard OBD-II values an engine computer gives: over UDS, data
 // identifiers 0xF400-0xF4FF carry the SAE J1979 parameters (0xF4 then the
-// PID), with J1979's formulas. Which ones a DME has comes from the support
-// bitmaps 0xF400, 0xF420, 0xF440, ... (each says which of the next 32 exist).
+// PID), with J1979's formulas; a DME without them answers J1979's own service
+// 0x01 (mode 01: `01 PID...`, answered `41 PID data PID data...`). Which ones
+// a DME has comes from the support bitmaps 0xF400, 0xF420, 0xF440, ... (PIDs
+// 0x00, 0x20, ... in mode 01; each says which of the next 32 exist).
 #ifndef GAUGES_OBD_HPP
 #define GAUGES_OBD_HPP
 
@@ -43,6 +45,14 @@ bool obd_supported(const uint8_t *supported, uint8_t pid);
  * (manifold pressure from 0x87, then 0x70, then 0x0B; lambda from 0x34, then
  * 0x24; rail from 0x23, then 0x59). Returns how many were written. */
 int obd_plan(const uint8_t *supported, uint8_t *pids, int max);
+
+enum { kObdMaxPidsPerRequest = 6 }; // J1979: a mode 01 request asks up to six
+
+/* A mode 01 answer's data (after 0x41: PID, its data, PID, its data...) for
+ * the `count` PIDs asked: offset[i] is where pids[i]'s data starts in `data`,
+ * or -1 when it is not there. The split stops at a PID of unknown size or a
+ * short end. Returns how many of `pids` were found. */
+int obd_split(const uint8_t *data, size_t size, const uint8_t *pids, int count, int *offset);
 
 } // namespace gauges
 

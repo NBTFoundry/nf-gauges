@@ -93,6 +93,31 @@ const ObdPid *obd_find(uint8_t pid) {
     return NULL;
 }
 
+int obd_split(const uint8_t *data, size_t size, const uint8_t *pids, int count, int *offset) {
+    for (int i = 0; i < count; ++i) {
+        offset[i] = -1;
+    }
+    int found = 0;
+    size_t at = 0;
+    while (at < size) {
+        const uint8_t pid = data[at];
+        const ObdPid *info = obd_find(pid);
+        const size_t bytes = info ? info->size : (pid & 0x1F) == 0 ? 4 : 0;
+        if (!bytes || at + 1 + bytes > size) {
+            break;
+        }
+        for (int i = 0; i < count; ++i) {
+            if (pids[i] == pid && offset[i] < 0) {
+                offset[i] = static_cast<int>(at + 1);
+                ++found;
+                break;
+            }
+        }
+        at += 1 + bytes;
+    }
+    return found;
+}
+
 int obd_decode(uint8_t pid, const uint8_t *d, size_t size, ObdValue *out, int max) {
     const ObdPid *info = obd_find(pid);
     if (!info || size < info->size || max < 1) {

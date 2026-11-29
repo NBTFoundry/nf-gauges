@@ -3,8 +3,9 @@
 // a diagnostic tester does over an ENET cable, from the head unit's own link
 // to the gateway. Read-only: ReadDataByIdentifier (0x22) and a dynamically
 // defined identifier (0x2C, 0xF300, cleared when done) that batches the fast
-// values into one request, as BMW's own STATUS_BLOCK_LESEN job does. Values go
-// to the Store; the screen shows the state.
+// values into one request, as BMW's own STATUS_BLOCK_LESEN job does; OBD mode
+// 01 (0x01, six PIDs a request) for a DME without the standard identifiers.
+// Values go to the Store; the screen shows the state.
 #ifndef GAUGES_DME_HPP
 #define GAUGES_DME_HPP
 
@@ -24,6 +25,7 @@ struct DmeStatus {
     char index[72];    // the DME's diagnostic index (22 F150), hex
     char standard[96]; // the standard PIDs it gives, hex
     int standard_count;
+    bool mode01; // read with OBD mode 01
     int defined_ok, defined_failed; // definition file values answering, refused
     bool batched;                   // fast values in one dynamically defined read
     uint8_t tester;

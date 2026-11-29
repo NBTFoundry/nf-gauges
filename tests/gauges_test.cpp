@@ -175,6 +175,18 @@ void test_obd() {
         has0b = has0b || pids[i] == 0x0B;
     }
     CHECK(has87 && !has0b);
+
+    // Mode 01 answers: PID, data, PID, data..., in any order; a PID of
+    // unknown size ends the split.
+    const uint8_t multi[] = {0x0C, 0x1F, 0x40, 0x05, 0x82, 0x00, 0xBE, 0x1F, 0xA8, 0x13};
+    const uint8_t asked[] = {0x05, 0x0C, 0x0B, 0x00};
+    int offset[4];
+    CHECK(obd_split(multi, sizeof(multi), asked, 4, offset) == 3);
+    CHECK(offset[0] == 4 && offset[1] == 1 && offset[2] == -1 && offset[3] == 6);
+    const uint8_t unknown[] = {0x0C, 0x1F, 0x40, 0x99, 0x01, 0x05, 0x82};
+    CHECK(obd_split(unknown, sizeof(unknown), asked, 4, offset) == 1 && offset[0] == -1);
+    const uint8_t cut[] = {0x0C, 0x1F};
+    CHECK(obd_split(cut, sizeof(cut), asked, 4, offset) == 0 && offset[1] == -1);
 }
 
 void test_definitions() {
