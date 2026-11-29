@@ -171,7 +171,7 @@ class GatewayTest(unittest.TestCase):
     def test_finds_the_gateway_and_reads_the_standard_values_batched(self):
         gw = self.gateway()
         app = self.start(gw)
-        app.wait(r"dme: gateway 127\.0\.0\.1 \(address 10, VIN WBA8E1C50GK000042\)")
+        app.wait(r"dme: gateway found \(address 10\)")
         app.wait(r"dme: diagnostic index 00 00 2b 01")
         line = app.wait(r"dme: standard values: ")
         self.assertIn("05 0b 0c 0e 23 33 34 46 5c", line)
@@ -194,7 +194,7 @@ class GatewayTest(unittest.TestCase):
         # address is tried on its TCP port first (here 127.0.0.1).
         gw = self.gateway()
         app = self.start(gw, discover=False, known=True)
-        app.wait(r"dme: gateway 127\.0\.0\.1 answers on its diagnostic port")
+        app.wait(r"dme: gateway answered on diagnostic port")
         app.wait(r"dme: 12 f40b answers: c8")
         self.assertEqual(app.stop(), 0)
 
@@ -209,7 +209,7 @@ class GatewayTest(unittest.TestCase):
                "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY_FILE": str(shared)}
         app = App(env)
         self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
-        app.wait(r"dme: gateway 127\.0\.0\.1 answers on its diagnostic port")
+        app.wait(r"dme: gateway answered on diagnostic port")
         app.wait(r"dme: 12 f40b answers: c8")
         self.assertEqual(app.stop(), 0)
 

@@ -391,7 +391,7 @@ private:
             static uint64_t last_logged = 0;
             if (now_ms() - last_logged > 60000) {
                 last_logged = now_ms();
-                nbt::app::log_info("dme: no gateway answered (asked %s)", searched);
+                nbt::app::log_info("dme: no gateway answered");
             }
             state(DmeStatus::kSearching, n < 0 ? "no network socket" : "no gateway answered");
             pause(3000);
@@ -401,8 +401,7 @@ private:
         out->port = static_cast<uint16_t>(diag_port); // it answered on the UDP port
         char ip[16];
         format_ip(out->ip, ip, sizeof(ip));
-        nbt::app::log_info("dme: gateway %s (address %02x, VIN %s)", ip, out->ident.address,
-                           out->ident.vin);
+        nbt::app::log_info("dme: gateway found (address %02x)", out->ident.address);
         update([&](DmeStatus *s) {
             snprintf(s->gateway, sizeof(s->gateway), "%s", ip);
             snprintf(s->vin, sizeof(s->vin), "%s", out->ident.vin);
@@ -444,7 +443,7 @@ private:
         probe.close();
         char ip[16];
         format_ip(out->ip, ip, sizeof(ip));
-        nbt::app::log_info("dme: gateway %s answers on its diagnostic port", ip);
+        nbt::app::log_info("dme: gateway answered on diagnostic port");
         update([&](DmeStatus *s) { snprintf(s->gateway, sizeof(s->gateway), "%s", ip); });
         return true;
     }
