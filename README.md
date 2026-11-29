@@ -68,7 +68,7 @@ curves), BACK to close.
 
 - **DME via the gateway** (HSFZ, UDS, read-only): the standard OBD values
   (`22 F4xx`), batched; for a DME without those identifiers, OBD mode 01
-  (`01 PID`, six a request; through NBT Manager from bridge 1.12); anything
+  (`01 PID`, six a request; through NBT Manager 0.9.0 or later); anything
   else from definition files. Through NBT
   Manager's diagnostics (bridge 1.8) for the ECUs the package declares (12,
   13, 18, 19, 29); on its own tester connection when they are not offered,
