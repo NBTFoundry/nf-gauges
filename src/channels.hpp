@@ -150,7 +150,8 @@ enum Source { kNoSource = 0, kDemo = 1, kCarData = 2, kDme = 3 };
 struct Sample {
     float value;
     float min, max; // since the last reset_peaks()
-    uint64_t at_ms; // when it was set
+    uint64_t at_ms;   // when it was set
+    uint32_t hold_ms; // how long it stays current (values read in turn: a whole turn)
     uint8_t source;
     bool valid;
 };
@@ -160,9 +161,11 @@ public:
     enum { kStaleMs = 2000 };
     Store();
     ~Store();
-    /* Sets a channel; ignored when a higher source set it less than
-     * kStaleMs ago. */
-    void set(int channel, float value, Source source, uint64_t now_ms);
+    /* Sets a channel; ignored while a higher source's value is current.
+     * `hold_ms`: how long this one stays current, kStaleMs at least (a value
+     * the source reads in turn with others gives the time a turn takes). */
+    void set(int channel, float value, Source source, uint64_t now_ms,
+             uint32_t hold_ms = kStaleMs);
     /* One channel. */
     Sample get(int channel) const;
     /* A copy of every channel, consistent. */
@@ -182,7 +185,8 @@ private:
  * built-in values not on another page that have a value; at most `max`. */
 int more_channels(const Sample *samples, int *out, int max);
 
-/* Whether a sample is current: valid and set less than `max_age_ms` ago. */
+/* Whether a sample is current: valid and set less than `max_age_ms` ago, or
+ * less than its own hold time when that is longer. */
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms = Store::kStaleMs);
 
 /* Each wheel's slip from the four wheel speeds, against the other wheel on

@@ -27,6 +27,7 @@ enum {
     kRequestTimeoutMs = 500,
     kMinCycleMs = 40, // at most 25 fast cycles a second
     kMaxMisses = 3,   // another ECU's unanswered reads before its value is left out
+    kFirstHoldMs = 15000, // a slow value's hold until a turn was timed
 };
 
 const float kStandardAtmosphere = 101.325f;
@@ -178,7 +179,8 @@ public:
         : store_(store), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
           debug_(debug), generation_(generation), status_(status), tester_index_(0),
           item_count_(0), batch_count_(0), batch_bytes_(0), baro_(kStandardAtmosphere),
-          reference_torque_(0), slow_next_(0) {
+          reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
+          hold_ms_(Store::kStaleMs) {
         memset(def_channel_, 0, sizeof(def_channel_));
         // NBT Manager's diagnostics (bridge 1.8 `diag`) when it grants them;
         // otherwise our own tester connection to the gateway.
@@ -761,6 +763,13 @@ private:
             }
             return;
         }
+        // Every bit set is "no value" (car, engine off: speed 255 km/h, lambda
+        // target 2.00): left out, so the car's own speed shows.
+        if ((pid == 0x0D && size >= 1 && data[0] == 0xFF) ||
+            ((pid == 0x44 || pid == 0x34 || pid == 0x24) && size >= 2 && data[0] == 0xFF &&
+             data[1] == 0xFF)) {
+            return;
+        }
         ObdValue v[kObdMaxValues];
         const int k = obd_decode(pid, data, size, v, kObdMaxValues);
         for (int j = 0; j < k; ++j) {
@@ -785,9 +794,9 @@ private:
         if (channel == kBaro) {
             baro_ = value;
         }
-        store_->set(channel, value, kDme, now);
+        store_->set(channel, value, kDme, now, hold_ms_);
         if (channel == kMap && !def_channel_[kBoost]) {
-            store_->set(kBoost, value - baro_, kDme, now);
+            store_->set(kBoost, value - baro_, kDme, now, hold_ms_);
         }
         if (channel >= kWheelFL && channel <= kWheelRR) {
             derive_slip(store_, kDme, now);
@@ -843,6 +852,9 @@ private:
                 update([](DmeStatus *s) { ++s->defined_ok; });
             }
         }
+        // A value read in turn with the others stays current for the time a
+        // turn takes (car, 0.6.0: 3 s a turn, shown for 2 s, "--" for 1 s).
+        hold_ms_ = it.fast ? static_cast<uint32_t>(Store::kStaleMs) : slow_hold_ms_;
         if (it.pid) {
             store_standard(it.pid, record, size, now);
             return;
@@ -985,8 +997,44 @@ private:
         return HsfzLink::kOk;
     }
 
+    // The slow values, in turn: one identifier a cycle, or up to six PIDs in
+    // one mode 01 request. A turn's length is how long each stays current.
+    HsfzLink::Result read_slow(uint64_t now) {
+        int group[kObdMaxPidsPerRequest];
+        int count = 0;
+        for (int tries = 0; tries < item_count_; ++tries) {
+            const int i = static_cast<int>(slow_next_ % static_cast<unsigned>(item_count_));
+            const Item &it = items_[i];
+            const bool mine = !it.fast && !it.dead && !it.batched && first_of(i);
+            const bool grouped = mine && mode01_ && multi_pid_ && it.pid;
+            if (mine && count && !grouped) {
+                break; // an identifier of its own: next cycle
+            }
+            ++slow_next_;
+            if (i == item_count_ - 1) { // the turn ends
+                if (slow_turn_ms_ && now > slow_turn_ms_) {
+                    const uint64_t hold = 2 * (now - slow_turn_ms_) + 1000;
+                    slow_hold_ms_ = hold > 60000 ? 60000u : static_cast<uint32_t>(hold);
+                }
+                slow_turn_ms_ = now;
+            }
+            if (!mine) {
+                continue;
+            }
+            group[count++] = i;
+            if (!grouped || count == kObdMaxPidsPerRequest) {
+                break;
+            }
+        }
+        if (!count) {
+            return HsfzLink::kOk;
+        }
+        return count == 1 ? read_items(group[0], now) : read_group(group, count, now);
+    }
+
     bool poll() {
         state(DmeStatus::kRunning);
+        slow_turn_ms_ = 0;
         update([&](DmeStatus *s) {
             s->batched = batch_count_ > 0;
             s->error[0] = '\0';
@@ -1019,16 +1067,8 @@ private:
                     r = read_items(i, start);
                 }
             }
-            // One slow identifier per cycle, in turn.
             if (r == HsfzLink::kOk) {
-                for (int tries = 0; tries < item_count_; ++tries) {
-                    const int i = slow_next_++ % item_count_;
-                    const Item &it = items_[i];
-                    if (!it.fast && !it.dead && first_of(i)) {
-                        r = read_items(i, start);
-                        break;
-                    }
-                }
+                r = read_slow(start);
             }
             if (r == HsfzLink::kTimeout) {
                 if (++timeouts >= 3) {
@@ -1107,6 +1147,9 @@ private:
     int batch_count_, batch_bytes_;
     float baro_, reference_torque_;
     unsigned slow_next_;
+    uint64_t slow_turn_ms_; // when the slow values' last turn ended; 0: none yet
+    uint32_t slow_hold_ms_; // how long a slow value stays current: two turns and a second
+    uint32_t hold_ms_;      // the value being stored
 };
 
 void Dme::run() {

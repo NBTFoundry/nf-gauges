@@ -380,6 +380,12 @@ class GatewayTest(unittest.TestCase):
         multi = [uds for _, _, uds in gw.requests if uds[0] == 0x01 and len(uds) > 2]
         self.assertGreater(len(multi), 10)
         self.assertTrue(all(len(uds) <= 7 for uds in multi))
+        # The values read in turn too (coolant 05, ambient 46, oil 5c): a turn
+        # is a cycle or two, not one cycle per value (car, 0.6.0: 3 s a turn,
+        # each value shown for 2 s and "--" for 1 s).
+        slow = [uds for uds in multi if 0x05 in uds[1:]]
+        self.assertGreater(len(slow), 3)
+        self.assertTrue(all(0x46 in uds[1:] and 0x5C in uds[1:] for uds in slow), slow[:3])
         # No dynamic identifier built from identifiers it does not have.
         self.assertFalse(any(uds[:2] == b"\x2c\x01" for _, _, uds in gw.requests))
 

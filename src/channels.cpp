@@ -172,14 +172,13 @@ Store::~Store() {
     pthread_mutex_destroy(&mutex_);
 }
 
-void Store::set(int channel, float value, Source source, uint64_t now_ms) {
+void Store::set(int channel, float value, Source source, uint64_t now_ms, uint32_t hold_ms) {
     if (channel < 0 || channel >= kChannelCount || isnan(value) || isinf(value)) {
         return;
     }
     pthread_mutex_lock(&mutex_);
     Sample &s = samples_[channel];
-    const bool higher_is_current =
-        s.valid && s.source > source && now_ms - s.at_ms < static_cast<uint64_t>(kStaleMs);
+    const bool higher_is_current = s.source > source && fresh(s, now_ms);
     if (!higher_is_current) {
         if (!s.valid) {
             s.min = s.max = value;
@@ -193,6 +192,8 @@ void Store::set(int channel, float value, Source source, uint64_t now_ms) {
         }
         s.value = value;
         s.at_ms = now_ms;
+        s.hold_ms = hold_ms > static_cast<uint32_t>(kStaleMs) ? hold_ms
+                                                               : static_cast<uint32_t>(kStaleMs);
         s.source = static_cast<uint8_t>(source);
         s.valid = true;
     }
@@ -256,7 +257,8 @@ int more_channels(const Sample *samples, int *out, int max) {
 }
 
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms) {
-    return sample.valid && now_ms - sample.at_ms < max_age_ms;
+    return sample.valid &&
+           now_ms - sample.at_ms < (sample.hold_ms > max_age_ms ? sample.hold_ms : max_age_ms);
 }
 
 const char *state_text(int channel, float value) {

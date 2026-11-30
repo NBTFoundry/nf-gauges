@@ -281,6 +281,19 @@ void test_store() {
     s->drop(kCarData);
     s->snapshot(all);
     CHECK(!all[kRpm].valid);
+    // A value its source reads in turn with others stays current for a turn
+    // (car, 0.6.0: a 3 s turn, shown 2 s and "--" for 1 s), and a lower
+    // source does not replace it meanwhile.
+    s->set(kCoolant, 90, kDme, 10000, 7000);
+    s->set(kCoolant, 20, kCarData, 15000);
+    s->snapshot(all);
+    CHECK(all[kCoolant].value == 90 && fresh(all[kCoolant], 16999) && !fresh(all[kCoolant], 17000));
+    CHECK(fresh(all[kCoolant], 19000, 10000)); // a longer limit asked for still counts
+    s->set(kCoolant, 20, kCarData, 17000);
+    s->set(kCoolant, 91, kDme, 18000, 100); // never under kStaleMs
+    s->snapshot(all);
+    CHECK(all[kCoolant].value == 91 && fresh(all[kCoolant], 18000 + Store::kStaleMs - 1) &&
+          !fresh(all[kCoolant], 18000 + Store::kStaleMs));
     delete s;
 }
 
@@ -505,16 +518,16 @@ void test_phone_page() {
     CHECK(phone_page_by_name("nope", false) == -1);
     // A value line: display units, the top since the reset, a dash when stale.
     Units metric = {false, false}, imperial = {true, false};
-    Sample boost = {85.0f, 0.0f, 120.0f, 1000, kDme, true};
+    Sample boost = {85.0f, 0.0f, 120.0f, 1000, 0, kDme, true};
     char line[160];
     phone_value_line(line, sizeof(line), kBoost, boost, -1.0f, metric, 2000);
     CHECK(!strcmp(line, "BOOST: 0.85 bar, top 1.20"));
-    Sample coolant = {90.0f, 20.0f, 90.0f, 1000, kDme, true};
+    Sample coolant = {90.0f, 20.0f, 90.0f, 1000, 0, kDme, true};
     phone_value_line(line, sizeof(line), kCoolant, coolant, -1.0f, imperial, 2000);
     CHECK(!strcmp(line, "COOLANT: 194 \xc2\xb0" "F"));
     phone_value_line(line, sizeof(line), kCoolant, coolant, -1.0f, metric, 9000);
     CHECK(!strcmp(line, "COOLANT: --"));
-    Sample gear = {3.0f, 0.0f, 3.0f, 1000, kCarData, true};
+    Sample gear = {3.0f, 0.0f, 3.0f, 1000, 0, kCarData, true};
     phone_value_line(line, sizeof(line), kGear, gear, 4.0f, metric, 2000);
     CHECK(!strcmp(line, "GEAR: S3"));
 }
