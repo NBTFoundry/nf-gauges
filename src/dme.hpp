@@ -26,6 +26,8 @@ struct DmeStatus {
     char standard[96]; // the standard PIDs it gives, hex
     int standard_count;
     bool mode01; // read with OBD mode 01
+    enum Path { kPathUnknown, kPathGateway, kPathMost };
+    Path path; // through NBT Manager: how its last answer travelled
     int defined_ok, defined_failed; // definition file values answering, refused
     bool batched;                   // fast values in one dynamically defined read
     uint8_t tester;
@@ -36,6 +38,8 @@ struct DmeStatus {
 };
 
 const char *dme_state_text(DmeStatus::State state);
+/* "" while not known, else ", the car's gateway" or ", the MOST link". */
+const char *dme_path_text(DmeStatus::Path path);
 
 class Dme {
 public:

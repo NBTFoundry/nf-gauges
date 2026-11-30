@@ -77,7 +77,8 @@ void connection_lines(nbt::app::Companion &page, const PhoneInput &in) {
         snprintf(line, sizeof(line), "DME: %s", dme_state_text(d.state));
     }
     page.text(line);
-    snprintf(line, sizeof(line), "Gateway: %s", d.gateway[0] ? d.gateway : "none found");
+    snprintf(line, sizeof(line), "Gateway: %s%s", d.gateway[0] ? d.gateway : "none found",
+             dme_path_text(d.path));
     page.text(line);
     if (d.error[0]) {
         snprintf(line, sizeof(line), "Last problem: %s", d.error);

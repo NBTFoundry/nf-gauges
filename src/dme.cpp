@@ -81,6 +81,12 @@ const char *dme_state_text(DmeStatus::State state) {
     return "";
 }
 
+const char *dme_path_text(DmeStatus::Path path) {
+    return path == DmeStatus::kPathGateway ? ", the car's gateway"
+           : path == DmeStatus::kPathMost  ? ", the MOST link"
+                                           : "";
+}
+
 Dme::Dme(Store *store)
     : store_(store), started_(false), stop_(false), enabled_(true), debug_(false),
       defs_generation_(0), diag_port_(kHsfzDiagPort) {
@@ -178,6 +184,7 @@ public:
         // otherwise our own tester connection to the gateway.
         manager_ = diag_.init();
         no_route_ = false;
+        path_ = DmeStatus::kPathUnknown;
         mode01_ = mode01_refused_ = false;
         multi_pid_ = true;
         no_mode01_[0] = '\0';
@@ -283,6 +290,15 @@ public:
                                              : "NBT Manager's diagnostics failed";
         snprintf(manager_error_, sizeof(manager_error_), "%s", why);
         no_route_ = s == D::kNoRoute;
+        const D::Via via = diag_.last_via();
+        const DmeStatus::Path path = via == D::kViaGateway ? DmeStatus::kPathGateway
+                                     : via == D::kViaMost  ? DmeStatus::kPathMost
+                                                           : path_;
+        if (path != path_) {
+            path_ = path;
+            update([&](DmeStatus *st) { st->path = path; });
+            nbt::app::log_info("dme: NBT Manager answers through%s", dme_path_text(path) + 1);
+        }
         return s == D::kOk        ? HsfzLink::kOk
                : s == D::kTimeout ? HsfzLink::kTimeout
                : s == D::kRefused ? HsfzLink::kRefused
@@ -368,7 +384,9 @@ public:
                 ++s->reconnects;
                 s->tester = 0xF4; // the manager's
                 snprintf(s->gateway, sizeof(s->gateway), "NBT Manager");
+                s->path = DmeStatus::kPathUnknown;
             });
+            path_ = DmeStatus::kPathUnknown;
             nbt::app::log_info("dme: through NBT Manager's diagnostics");
         } else if (!connect(fixed_gateway, extra, diag_port)) {
             return;
@@ -1074,6 +1092,7 @@ private:
     nbt::app::Diag diag_;
     bool manager_;
     bool no_route_; // the manager's last answer: no route
+    DmeStatus::Path path_; // how the manager's last answer travelled
     bool mode01_;         // standard values through OBD mode 01, not 22 F4xx
     bool mode01_refused_; // the manager does not pass mode 01 on (bridge < 1.12)
     bool multi_pid_;      // the DME answers several PIDs in one mode 01 request
