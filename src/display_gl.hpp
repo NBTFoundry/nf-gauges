@@ -30,6 +30,8 @@ public:
     int stride() const {
         return stride_;
     }
+    /* FNV-1a over the buffer, every byte of each pixel. */
+    uint32_t digest() const;
     int width() const {
         return width_;
     }

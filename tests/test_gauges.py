@@ -102,6 +102,7 @@ class HealthCheckTest(unittest.TestCase):
                 readable, _, _ = select.select([rfd], [], [], 15.0)
                 first = os.read(rfd, 16) if readable else b""
                 self.assertTrue(first.startswith(b"R"), f"expected R (ready), got {first!r}")
+                app.wait(r"first frame [0-9a-f]{8}")  # make vm-test: the car's must equal it
                 app.wait(r"screens ready, 1280x480")
                 self.assertEqual(app.stop(), 0, app.seen[-20:])
             finally:

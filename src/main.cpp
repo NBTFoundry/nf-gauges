@@ -10,6 +10,7 @@
 #include "channels.hpp"
 #include "defs.hpp"
 #include "display_gl.hpp"
+#include "frame_timing.hpp"
 #include "dme.hpp"
 #include "lvgl.h"
 #include "nbt/app/car_data.hpp"
@@ -232,6 +233,9 @@ int main(int argc, char **argv) {
         display.draw(width, height);
         video.swap();
     }
+    if (!user) { // the health check: the desktop's and the car's must be equal (make vm-test)
+        nbt::app::log_info("first frame %08x", display.digest());
+    }
     nbt::app::log_info("screens ready, %dx%d", width, height);
 
     gauges::Store *store = new gauges::Store;
@@ -263,6 +267,7 @@ int main(int argc, char **argv) {
     gauges::Sample *samples = new gauges::Sample[gauges::kChannelCount];
     const uint64_t start = nbt::app::monotonic_ms();
     uint64_t last_car = 0, car_fresh_until = 0;
+    gauges::FrameTiming timing(kFrameMs);
     int result = 0;
     while (!lifecycle.stopping()) {
         const uint64_t frame_start = nbt::app::monotonic_ms();
@@ -366,10 +371,13 @@ int main(int argc, char **argv) {
             phone_in.units = config.units;
             phone_in.version = gauges_version;
             phone.show(phone_in, in.turn != 0 || tapped != gauges::PhonePage::kNone);
+            const uint64_t drawing = gauges::FrameTiming::now_us();
             lv_timer_handler();
             if (display.take_frame()) {
+                const uint64_t drawn = gauges::FrameTiming::now_us();
                 display.draw(width, height);
                 video.swap();
+                timing.frame(drawing, drawn, gauges::FrameTiming::now_us());
             }
         }
         const uint64_t spent = nbt::app::monotonic_ms() - frame_start;

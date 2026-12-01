@@ -63,7 +63,10 @@ HOST_COMPILE = $(CXX) $(APP_INC) $(APP_CXXFLAGS)
 ASAN_COMPILE = $(HOST_COMPILE) $(ASAN_FLAGS)
 HOST_C_COMPILE = $(CC) -std=gnu99 -O2 -w $(LVGL_DEFS) $(CFLAGS)
 QNX_COMPILE = $(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(APP_INC) $(APP_CXXFLAGS)
-QNX_C_COMPILE = $(NBT_QNX_CC) $(NBT_QNX_CFLAGS) -std=gnu99 -O2 -w $(LVGL_DEFS)
+# LVGL (and the embedded font) with NEON for the car: the same calling
+# convention (softfp); the toolchain's bare-metal target keeps every access
+# aligned, as the head unit requires.
+QNX_C_COMPILE = $(NBT_QNX_CC) $(NBT_QNX_CFLAGS) -mfpu=neon -std=gnu99 -O2 -w $(LVGL_DEFS)
 
 HOST_APP := $(BUILD_DIR)/nbt-gauges-host
 ASAN_APP := $(BUILD_DIR)/nbt-gauges-asan
@@ -208,13 +211,16 @@ qnx-check: qnx
 # The health check in the QNX 6.5 SP1 VM (no display there): LVGL starts,
 # the screens are built and one frame is drawn off screen, then ready.
 VM_DIR := $(BUILD_DIR)/vm
-vm-test: $(QNX_APP)
+# The car's first frame must be the desktop's, every byte (NEON LVGL there):
+# tools/first_frame.py runs the desktop build's health check for it.
+vm-test: $(QNX_APP) $(HOST_APP)
 	@mkdir -p $(VM_DIR)
 	cp $(QNX_APP) $(VM_DIR)/nbt-gauges
+	frame="$$($(PYTHON) tools/first_frame.py $(HOST_APP))" && test -n "$$frame" && \
 	QEMU_RUN_SECS=60 $(NBT_SDK_VM_RUN) \
 		-c "NBT_LAUNCH=check NBT_DATA_DIR=/dev/shmem nbt-gauges &" -c "waitfor /none 10" \
 		-c "slay -s TERM nbt-gauges" -c "waitfor /none 2" \
-		-x 'screens ready, 1280x480' \
+		-x 'screens ready, 1280x480' -x "$$frame" \
 		$(VM_DIR)/nbt-gauges
 
 # --- The signed package ---

@@ -20,7 +20,15 @@
 
 /* Rounded corners, arcs and anti-aliased lines. */
 #define LV_DRAW_SW_COMPLEX 1
+/* NEON blending in the car's build (Makefile: LVGL with -mfpu=neon), its
+ * pixels left opaque (nbt_lvgl_neon.h); make vm-test checks the car's first
+ * frame against the desktop's. */
+#if defined(__ARM_NEON__) || defined(__ARM_NEON)
+#define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NEON
+#define LV_DRAW_SW_NEON_CUSTOM_INCLUDE "nbt_lvgl_neon.h"
+#else
 #define LV_USE_DRAW_SW_ASM LV_DRAW_SW_ASM_NONE
+#endif
 
 /* LVGL's warnings reach the application's log (lv_log_register_print_cb). */
 #define LV_USE_LOG 1

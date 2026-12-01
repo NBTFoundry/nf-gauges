@@ -168,6 +168,17 @@ void DisplayGl::flushed(int x1, int y1, int x2, int y2, bool last) {
     }
 }
 
+uint32_t DisplayGl::digest() const {
+    uint32_t h = 2166136261u;
+    for (int y = 0; buffer_ && y < height_; ++y) {
+        const uint8_t *row = buffer_ + static_cast<size_t>(y) * static_cast<size_t>(stride_);
+        for (int i = 0; i < width_ * 4; ++i) {
+            h = (h ^ row[i]) * 16777619u;
+        }
+    }
+    return h;
+}
+
 bool DisplayGl::take_frame() {
     const bool f = frame_;
     frame_ = false;
