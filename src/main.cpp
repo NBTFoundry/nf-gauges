@@ -384,11 +384,18 @@ int main(int argc, char **argv) {
         usleep(static_cast<useconds_t>((spent < static_cast<uint64_t>(kFrameMs) ? kFrameMs - spent : 1) * 1000));
     }
     nbt::app::log_stage("closing");
-    dme.stop();
+    lifecycle.send_ready();
+    const bool dme_stopped = dme.stop(1200);
     delete[] samples;
     delete defs;
     display.shutdown();
     video.shutdown();
+    if (!dme_stopped) {
+        nbt::app::log_info("dme: still busy while closing; finishing exit");
+        lifecycle.close_fds();
+        fflush(NULL);
+        _exit(result);
+    }
     delete store;
     lifecycle.close_fds();
     return result;

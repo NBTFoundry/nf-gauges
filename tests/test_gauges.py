@@ -50,7 +50,8 @@ class App:
         full.update(env)
         command = [str(APP), *args]
         if diag_fd is not None:  # as descriptor 10, as the manager gives it
-            command = ["bash", "-c", f'exec "$0" "$@" 10<&{diag_fd} {diag_fd}<&-', *command]
+            if diag_fd != 10:
+                command = ["bash", "-c", f'exec "$0" "$@" 10<&{diag_fd} {diag_fd}<&-', *command]
             pass_fds = (*pass_fds, diag_fd)
         if page is not None:  # the phone page's file as descriptor 11
             full["NBT_TEST_PAGE"] = str(page)
@@ -434,6 +435,25 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"nothing to read: no definition file; this DME's standard values need a newer "
                  r"NBT Manager \(OBD mode 01\)")
         self.assertEqual(app.stop(), 0)
+
+    def test_closing_does_not_hang_on_a_silent_diag_channel(self):
+        # A diagnostic request in flight can block in the manager for several
+        # seconds; closing must finish well inside the 3 s heartbeat deadline.
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        ours.settimeout(5)
+        self.addCleanup(ours.close)
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}
+        app = App(env, diag_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"stage: running")
+        self.assertTrue(ours.recv(2048))  # DME thread is now blocked waiting for a reply
+        started = time.monotonic()
+        self.assertEqual(app.stop(), 0)
+        self.assertLess(time.monotonic() - started, 2.5)
+        self.assertIn(b"still busy while closing", app.buf)
 
     def test_a_diesel_shows_dpf(self):
         gw = self.gateway(diesel=True)

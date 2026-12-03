@@ -62,6 +62,18 @@ uint64_t now_ms() {
     return nbt::app::monotonic_ms();
 }
 
+struct timespec deadline_ms(unsigned ms) {
+    struct timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_sec += ms / 1000u;
+    until.tv_nsec += static_cast<long>(ms % 1000u) * 1000000L;
+    if (until.tv_nsec >= 1000000000L) {
+        until.tv_sec += 1;
+        until.tv_nsec -= 1000000000L;
+    }
+    return until;
+}
+
 } // namespace
 
 const char *dme_state_text(DmeStatus::State state) {
@@ -89,7 +101,7 @@ const char *dme_path_text(DmeStatus::Path path) {
 }
 
 Dme::Dme(Store *store)
-    : store_(store), started_(false), stop_(false), enabled_(true), debug_(false),
+    : store_(store), started_(false), stop_(false), done_(false), enabled_(true), debug_(false),
       defs_generation_(0), diag_port_(kHsfzDiagPort) {
     pthread_mutex_init(&mutex_, NULL);
     pthread_cond_init(&wake_, NULL);
@@ -114,6 +126,7 @@ bool Dme::start(const char *gateway, const char *extra, int diag_port) {
     snprintf(gateway_, sizeof(gateway_), "%s", gateway ? gateway : "");
     snprintf(extra_, sizeof(extra_), "%s", extra ? extra : "");
     stop_ = false;
+    done_ = false;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 256 * 1024);
@@ -125,16 +138,29 @@ bool Dme::start(const char *gateway, const char *extra, int diag_port) {
     return started_;
 }
 
-void Dme::stop() {
+bool Dme::stop(unsigned wait_ms) {
     if (!started_) {
-        return;
+        return true;
     }
     pthread_mutex_lock(&mutex_);
     stop_ = true;
     pthread_cond_broadcast(&wake_);
+    if (wait_ms > 0 && !done_) {
+        const struct timespec until = deadline_ms(wait_ms);
+        while (!done_) {
+            if (pthread_cond_timedwait(&wake_, &mutex_, &until) == ETIMEDOUT) {
+                break;
+            }
+        }
+    }
+    const bool finished = wait_ms == 0 || done_;
     pthread_mutex_unlock(&mutex_);
+    if (!finished) {
+        return false;
+    }
     pthread_join(thread_, NULL);
     started_ = false;
+    return true;
 }
 
 void Dme::set_enabled(bool enabled) {
@@ -211,15 +237,8 @@ public:
     // Waits `ms` or until woken; false when the thread must stop.
     bool pause(int ms) {
         pthread_mutex_lock(mutex_);
-        if (!*stop_) {
-            struct timespec until;
-            clock_gettime(CLOCK_REALTIME, &until);
-            until.tv_sec += ms / 1000;
-            until.tv_nsec += static_cast<long>(ms % 1000) * 1000000L;
-            if (until.tv_nsec >= 1000000000L) {
-                until.tv_sec += 1;
-                until.tv_nsec -= 1000000000L;
-            }
+        if (!*stop_ && ms > 0) {
+            const struct timespec until = deadline_ms(static_cast<unsigned>(ms));
             pthread_cond_timedwait(wake_, mutex_, &until);
         }
         const bool go = !*stop_;
@@ -256,7 +275,12 @@ public:
 
     // One request; counts and logs it.
     HsfzLink::Result ask(uint8_t ecu, const uint8_t *req, size_t n, uint8_t *answer,
-                         size_t *answer_size) {
+                         size_t *answer_size, bool allow_stopping = false) {
+        if (!allow_stopping && !wanted()) {
+            *answer_size = 0;
+            no_route_ = false;
+            return HsfzLink::kBroken;
+        }
         const HsfzLink::Result r =
             manager_ ? via_manager(ecu, req, n, answer, answer_size)
                      : link_.request(ecu, req, n, answer, 512, answer_size, kRequestTimeoutMs);
@@ -394,7 +418,10 @@ public:
             return;
         }
         const bool ok = identify() && plan() && poll();
-        clear_batch();
+        if (batch_count_ > 0) {
+            clear_batch(true);
+            batch_count_ = 0;
+        }
         link_.close();
         store_->drop(kDme);
         if (!ok && !stopping()) {
@@ -407,7 +434,7 @@ public:
 private:
     bool connect(const char *fixed_gateway, const char *extra, int diag_port) {
         Gateway gateway;
-        if (!find_gateway(fixed_gateway, extra, diag_port, &gateway)) {
+        if (!find_gateway(fixed_gateway, extra, diag_port, &gateway) || !wanted()) {
             return false;
         }
         state(DmeStatus::kConnecting);
@@ -441,6 +468,9 @@ private:
         // address first, by its TCP port, then the broadcast (the bench).
         if (known_gateway(diag_port, out)) {
             return true;
+        }
+        if (!wanted()) {
+            return false;
         }
         Gateway found[4];
         char searched[160];
@@ -509,6 +539,9 @@ private:
 
     // A link failure: why, and the tester address to try next.
     void broken(HsfzLink::Result r, const char *during) {
+        if (!wanted()) {
+            return;
+        }
         char what[192];
         if (r == HsfzLink::kTimeout) {
             snprintf(what, sizeof(what), "%s: the DME did not answer", during);
@@ -603,6 +636,9 @@ private:
         for (unsigned base = 0; base <= 0xC0; base += 0x20) {
             const HsfzLink::Result r =
                 read_pid(kDmeAddress, static_cast<uint8_t>(base), record, &n, &nrc);
+            if (!wanted()) {
+                return -1;
+            }
             if (r == HsfzLink::kBroken && !(manager_ && no_route_)) {
                 broken(r, "standard values (OBD mode 01)");
                 return -1;
@@ -706,6 +742,9 @@ private:
     // One dynamically defined identifier with the fast values of the DME.
     void define_batch() {
         batch_count_ = batch_bytes_ = 0;
+        if (!wanted()) {
+            return;
+        }
         uint8_t req[4 + 4 * kMaxBatchEntries] = {0x2C, 0x01, kDynamicDid >> 8, kDynamicDid & 0xFF};
         size_t len = 4;
         int entries[kMaxBatchEntries];
@@ -746,14 +785,14 @@ private:
                            batch_bytes_);
     }
 
-    void clear_batch() {
+    void clear_batch(bool allow_stopping = false) {
         if (!manager_ && !link_.is_open()) {
             return;
         }
         const uint8_t req[4] = {0x2C, 0x03, kDynamicDid >> 8, kDynamicDid & 0xFF};
         uint8_t answer[64];
         size_t n = 0;
-        ask(kDmeAddress, req, sizeof(req), answer, &n);
+        ask(kDmeAddress, req, sizeof(req), answer, &n, allow_stopping);
     }
 
     void store_standard(uint8_t pid, const uint8_t *data, size_t size, uint64_t now) {
@@ -1173,6 +1212,10 @@ void Dme::run() {
     }
     session->state(DmeStatus::kOff);
     delete session;
+    pthread_mutex_lock(&mutex_);
+    done_ = true;
+    pthread_cond_broadcast(&wake_);
+    pthread_mutex_unlock(&mutex_);
 }
 
 } // namespace gauges

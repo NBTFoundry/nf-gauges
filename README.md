@@ -119,7 +119,7 @@ make anims                      # docs/screens/*.webp
 ```
 
 CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`:
-[SDK 0.2.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.2.0).
+[SDK 0.6.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.6.0).
 
 ## License
 

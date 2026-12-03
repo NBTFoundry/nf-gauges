@@ -50,7 +50,9 @@ public:
      * search; `extra` ("ip:port", may be NULL) is one more address it asks;
      * `diag_port` the found gateway's diagnostic port (0: 6801). */
     bool start(const char *gateway, const char *extra, int diag_port);
-    void stop();
+    /* Stops the thread, waiting up to `wait_ms` (0: until joined). Returns
+     * true when the thread has joined. */
+    bool stop(unsigned wait_ms = 0);
     /* Off: the connection is closed and the DME left alone. */
     void set_enabled(bool enabled);
     void set_debug(bool debug);
@@ -69,7 +71,7 @@ private:
     bool started_;
     mutable pthread_mutex_t mutex_;
     pthread_cond_t wake_;
-    bool stop_, enabled_, debug_;
+    bool stop_, done_, enabled_, debug_;
     uint32_t defs_generation_;
     DefinitionSet defs_;
     DmeStatus status_;
