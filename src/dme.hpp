@@ -14,6 +14,7 @@
 
 #include "channels.hpp"
 #include "defs.hpp"
+#include "nbt/app/diag.hpp"
 
 namespace gauges {
 
@@ -67,6 +68,7 @@ private:
     void run();
 
     Store *store_;
+    nbt::app::Diag diag_;
     pthread_t thread_;
     bool started_;
     mutable pthread_mutex_t mutex_;

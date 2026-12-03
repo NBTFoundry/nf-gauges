@@ -452,8 +452,8 @@ class GatewayTest(unittest.TestCase):
         self.assertTrue(ours.recv(2048))  # DME thread is now blocked waiting for a reply
         started = time.monotonic()
         self.assertEqual(app.stop(), 0)
-        self.assertLess(time.monotonic() - started, 2.5)
-        self.assertIn(b"still busy while closing", app.buf)
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.assertNotIn(b"still busy while closing", app.buf)
 
     def test_a_diesel_shows_dpf(self):
         gw = self.gateway(diesel=True)

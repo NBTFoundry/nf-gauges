@@ -145,11 +145,29 @@ bool Dme::stop(unsigned wait_ms) {
     pthread_mutex_lock(&mutex_);
     stop_ = true;
     pthread_cond_broadcast(&wake_);
-    if (wait_ms > 0 && !done_) {
-        const struct timespec until = deadline_ms(wait_ms);
+    if (!done_) {
+        const unsigned grace_ms = wait_ms > 0 && wait_ms < 250u ? wait_ms : 250u;
+        const struct timespec grace_until = deadline_ms(grace_ms);
         while (!done_) {
-            if (pthread_cond_timedwait(&wake_, &mutex_, &until) == ETIMEDOUT) {
+            if (pthread_cond_timedwait(&wake_, &mutex_, &grace_until) == ETIMEDOUT) {
                 break;
+            }
+        }
+        if (!done_) {
+            pthread_mutex_unlock(&mutex_);
+            diag_.cancel();
+            pthread_mutex_lock(&mutex_);
+            if (wait_ms == 0) {
+                while (!done_) {
+                    pthread_cond_wait(&wake_, &mutex_);
+                }
+            } else if (wait_ms > grace_ms && !done_) {
+                const struct timespec until = deadline_ms(wait_ms - grace_ms);
+                while (!done_) {
+                    if (pthread_cond_timedwait(&wake_, &mutex_, &until) == ETIMEDOUT) {
+                        break;
+                    }
+                }
             }
         }
     }
@@ -200,9 +218,9 @@ void *Dme::thread_main(void *self) {
 // The thread's work, as one session after another.
 class DmeSession {
 public:
-    DmeSession(Store *store, pthread_mutex_t *mutex, pthread_cond_t *wake, bool *stop,
-               bool *enabled, bool *debug, uint32_t *generation, DmeStatus *status)
-        : store_(store), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
+    DmeSession(Store *store, nbt::app::Diag *diag, pthread_mutex_t *mutex, pthread_cond_t *wake,
+               bool *stop, bool *enabled, bool *debug, uint32_t *generation, DmeStatus *status)
+        : store_(store), diag_(diag), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
           debug_(debug), generation_(generation), status_(status), tester_index_(0),
           item_count_(0), batch_count_(0), batch_bytes_(0), baro_(kStandardAtmosphere),
           reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
@@ -210,7 +228,7 @@ public:
         memset(def_channel_, 0, sizeof(def_channel_));
         // NBT Manager's diagnostics (bridge 1.8 `diag`) when it grants them;
         // otherwise our own tester connection to the gateway.
-        manager_ = diag_.init();
+        manager_ = diag_->init();
         no_route_ = false;
         path_ = DmeStatus::kPathUnknown;
         mode01_ = mode01_refused_ = false;
@@ -309,14 +327,14 @@ public:
     HsfzLink::Result via_manager(uint8_t ecu, const uint8_t *req, size_t n, uint8_t *answer,
                                  size_t *answer_size) {
         typedef nbt::app::Diag D;
-        const D::Status s = diag_.request(ecu, req, n, answer, 512, answer_size, kRequestTimeoutMs);
+        const D::Status s = diag_->request(ecu, req, n, answer, 512, answer_size, kRequestTimeoutMs);
         const char *why = s == D::kRefused   ? "not in this package's diagnostics policy"
                           : s == D::kNoRoute ? "NBT Manager reaches no gateway"
                           : s == D::kBusy    ? "another tester holds the gateway"
                                              : "NBT Manager's diagnostics failed";
         snprintf(manager_error_, sizeof(manager_error_), "%s", why);
         no_route_ = s == D::kNoRoute;
-        const D::Via via = diag_.last_via();
+        const D::Via via = diag_->last_via();
         const DmeStatus::Path path = via == D::kViaGateway ? DmeStatus::kPathGateway
                                      : via == D::kViaMost  ? DmeStatus::kPathMost
                                                            : path_;
@@ -1162,13 +1180,13 @@ private:
     }
 
     Store *store_;
+    nbt::app::Diag *diag_;
     pthread_mutex_t *mutex_;
     pthread_cond_t *wake_;
     bool *stop_, *enabled_, *debug_;
     uint32_t *generation_;
     DmeStatus *status_;
     HsfzLink link_;
-    nbt::app::Diag diag_;
     bool manager_;
     bool no_route_; // the manager's last answer: no route
     DmeStatus::Path path_; // how the manager's last answer travelled
@@ -1193,7 +1211,7 @@ private:
 
 void Dme::run() {
     // The session is large (definitions, items): keep it off the stack.
-    DmeSession *session = new DmeSession(store_, &mutex_, &wake_, &stop_, &enabled_, &debug_,
+    DmeSession *session = new DmeSession(store_, &diag_, &mutex_, &wake_, &stop_, &enabled_, &debug_,
                              &defs_generation_, &status_);
     while (!session->stopping()) {
         if (!session->wanted()) {
