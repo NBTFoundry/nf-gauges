@@ -57,3 +57,8 @@ Do not interact with it while driving.
 --text=
 --text
 Source, licences and notices: https://github.com/NBTFoundry/nf-gauges
+
+--icon
+release/icon.png
+--name
+Gauges
