@@ -35,7 +35,7 @@ jobs:
 
   release:
     needs: pins
-    uses: NBTFoundry/manager/.github/workflows/app-release.yml@39f4c19793c9aef5868eb16ea7fe9f61cdf05f89 # manager 0.8.0: build image with sys/un.h
+    uses: NBTFoundry/manager/.github/workflows/app-release.yml@c66e3a62a088c282f17fd0dd3274967c7b4e6696 # manager 0.8.0: build image with sys/un.h
     permissions:
       contents: write
       packages: read
