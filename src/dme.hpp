@@ -14,6 +14,7 @@
 
 #include "channels.hpp"
 #include "defs.hpp"
+#include "nbt/app/completion.hpp"
 #include "nbt/app/diag.hpp"
 
 namespace gauges {
@@ -70,10 +71,11 @@ private:
     Store *store_;
     nbt::app::Diag diag_;
     pthread_t thread_;
+    nbt::app::Completion *finished_;
     bool started_;
     mutable pthread_mutex_t mutex_;
     pthread_cond_t wake_;
-    bool stop_, done_, enabled_, debug_;
+    bool stop_, enabled_, debug_;
     uint32_t defs_generation_;
     DefinitionSet defs_;
     DmeStatus status_;

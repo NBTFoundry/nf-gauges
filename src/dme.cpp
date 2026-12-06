@@ -2,6 +2,7 @@
 #include "dme.hpp"
 
 #include <errno.h>
+#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,7 +102,7 @@ const char *dme_path_text(DmeStatus::Path path) {
 }
 
 Dme::Dme(Store *store)
-    : store_(store), started_(false), stop_(false), done_(false), enabled_(true), debug_(false),
+    : store_(store), finished_(NULL), started_(false), stop_(false), enabled_(true), debug_(false),
       defs_generation_(0), diag_port_(kHsfzDiagPort) {
     pthread_mutex_init(&mutex_, NULL);
     pthread_cond_init(&wake_, NULL);
@@ -122,17 +123,24 @@ bool Dme::start(const char *gateway, const char *extra, int diag_port) {
     if (started_) {
         return true;
     }
+    finished_ = new (std::nothrow) nbt::app::Completion;
+    if (!finished_ || !finished_->valid()) {
+        delete finished_;
+        finished_ = NULL;
+        return false;
+    }
     diag_port_ = diag_port > 0 && diag_port < 65536 ? diag_port : kHsfzDiagPort;
     snprintf(gateway_, sizeof(gateway_), "%s", gateway ? gateway : "");
     snprintf(extra_, sizeof(extra_), "%s", extra ? extra : "");
     stop_ = false;
-    done_ = false;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 256 * 1024);
     started_ = pthread_create(&thread_, &attr, &Dme::thread_main, this) == 0;
     pthread_attr_destroy(&attr);
     if (!started_) {
+        delete finished_;
+        finished_ = NULL;
         nbt::app::log_info("dme: no thread");
     }
     return started_;
@@ -145,39 +153,22 @@ bool Dme::stop(unsigned wait_ms) {
     pthread_mutex_lock(&mutex_);
     stop_ = true;
     pthread_cond_broadcast(&wake_);
-    if (!done_) {
-        const unsigned grace_ms = wait_ms > 0 && wait_ms < 250u ? wait_ms : 250u;
-        const struct timespec grace_until = deadline_ms(grace_ms);
-        while (!done_) {
-            if (pthread_cond_timedwait(&wake_, &mutex_, &grace_until) == ETIMEDOUT) {
-                break;
-            }
-        }
-        if (!done_) {
-            pthread_mutex_unlock(&mutex_);
-            diag_.cancel();
-            pthread_mutex_lock(&mutex_);
-            if (wait_ms == 0) {
-                while (!done_) {
-                    pthread_cond_wait(&wake_, &mutex_);
-                }
-            } else if (wait_ms > grace_ms && !done_) {
-                const struct timespec until = deadline_ms(wait_ms - grace_ms);
-                while (!done_) {
-                    if (pthread_cond_timedwait(&wake_, &mutex_, &until) == ETIMEDOUT) {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    const bool finished = wait_ms == 0 || done_;
     pthread_mutex_unlock(&mutex_);
-    if (!finished) {
-        return false;
+    // Give normal session cleanup a short grace period before cancellation.
+    const unsigned grace_ms = wait_ms > 0 && wait_ms < 250u ? wait_ms : 250u;
+    const nbt::app::Completion::Result result = finished_->wait(grace_ms);
+    if (result != nbt::app::Completion::kCompleted) {
+        diag_.cancel();
+        if (wait_ms > 0) {
+            // A failed bounded wait leaves all worker state alive for the caller.
+            if (result == nbt::app::Completion::kError || wait_ms <= grace_ms) return false;
+            if (finished_->wait(wait_ms - grace_ms) != nbt::app::Completion::kCompleted) return false;
+        }
     }
     pthread_join(thread_, NULL);
     started_ = false;
+    delete finished_;
+    finished_ = NULL;
     return true;
 }
 
@@ -211,7 +202,9 @@ void Dme::status(DmeStatus *out) const {
 }
 
 void *Dme::thread_main(void *self) {
-    static_cast<Dme *>(self)->run();
+    Dme *worker = static_cast<Dme *>(self);
+    worker->run();
+    worker->finished_->complete();
     return NULL;
 }
 
@@ -1230,10 +1223,6 @@ void Dme::run() {
     }
     session->state(DmeStatus::kOff);
     delete session;
-    pthread_mutex_lock(&mutex_);
-    done_ = true;
-    pthread_cond_broadcast(&wake_);
-    pthread_mutex_unlock(&mutex_);
 }
 
 } // namespace gauges

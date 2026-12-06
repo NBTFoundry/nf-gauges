@@ -150,12 +150,21 @@ $(SHOT): $(call objs,host,src/shot.cpp $(CORE_SRC) $(SCREEN_SRC)) $(call gen_obj
 
 host: $(HOST_APP) $(UNIT_TEST) $(SHOT)
 
-test: host
+SHUTDOWN_WRAP := -Wl,--wrap=pthread_create,--wrap=pthread_cond_timedwait,--wrap=clock_gettime
+$(BUILD_DIR)/shutdown-test: $(call objs,host,tests/shutdown_test.cpp $(CORE_SRC)) $(NBT_SDK_HOST_LIBS)
+	$(CXX) $^ $(LDFLAGS) $(SHUTDOWN_WRAP) $(HOST_LDLIBS) -o $@
+
+$(BUILD_DIR)/shutdown-test-asan: $(call objs,asan,tests/shutdown_test.cpp $(CORE_SRC)) $(NBT_SDK_ASAN_LIBS)
+	$(CXX) $(ASAN_FLAGS) $^ $(LDFLAGS) $(SHUTDOWN_WRAP) $(HOST_LDLIBS) -o $@
+
+test: host $(BUILD_DIR)/shutdown-test
+	timeout 10s $(BUILD_DIR)/shutdown-test
 	$(UNIT_TEST)
 	NBT_GAUGES_APP=$(abspath $(HOST_APP)) NBT_MGR_DIR=$(abspath $(NBT_MGR_DIR)) \
 		$(PYTHON) -m unittest discover -s tests -v
 
-test-asan: $(ASAN_APP) $(ASAN_TEST)
+test-asan: $(ASAN_APP) $(ASAN_TEST) $(BUILD_DIR)/shutdown-test-asan
+	ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 timeout 10s $(BUILD_DIR)/shutdown-test-asan
 	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 $(ASAN_TEST)
 	ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		NBT_GAUGES_APP=$(abspath $(ASAN_APP)) $(PYTHON) -m unittest discover -s tests -v -k Gateway -k Health
