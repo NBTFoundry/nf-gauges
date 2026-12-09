@@ -15,8 +15,10 @@
 Live engine gauges on the iDrive screen, read from the car's computers through
 its own gateway: no OBD adapter. An application of
 [NBT Manager](https://github.com/NBTFoundry/manager) on the
-[NBT App SDK](https://github.com/NBTFoundry/sdk), drawn with
-[LVGL](https://lvgl.io). For BMW NBT Evo (iDrive 6) in F-series cars.
+[NBT App SDK](https://github.com/NBTFoundry/sdk), drawn with its UI kit
+([LVGL](https://lvgl.io)) in NBT Manager's theme (BMW, MINI, Supra) and
+language (English, French, German, Italian, Spanish, Chinese, Japanese). For
+BMW NBT Evo (iDrive 6) in F-series cars.
 
 **Status:** test build, not yet run in a car ([car test](docs/car-test.md)).
 Never interact with the screen while driving.
@@ -25,9 +27,15 @@ Part of [NBTFoundry](https://github.com/NBTFoundry). Not affiliated with or
 endorsed by BMW AG or BlackBerry Limited. BMW, iDrive and NBT are trademarks of
 BMW AG; QNX is a trademark of BlackBerry Limited.
 
-## Touch screen
+## Controls
 
-Swipe left or right across the touch screen to turn one gauge page. The iDrive knob also turns pages. This package requires bridge 1.10.
+- **Pages:** turn the controller or tilt it; on the touch screen, drag up or
+  down, or tap the left or right third.
+- **Reset peaks** (and the torque/power curves): push the controller, or
+  hold a finger on the screen.
+- **Close:** BACK, or swipe right across the screen.
+
+This package requires bridge 1.10.
 
 ## Phone page
 
@@ -60,9 +68,6 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 <td align="center"><img src="docs/screens/connection.webp" alt="CONNECTION page, animated"><br><b>CONNECTION</b></td>
 </tr>
 </table>
-
-Turn the controller to change pages, push to reset peaks (and the torque/power
-curves), BACK to close.
 
 ## Data
 
@@ -112,16 +117,20 @@ in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by
 ## Build
 
 ```sh
-git submodule update --init     # LVGL; the SDK is ../sdk
-make -j"$(nproc)" host && make test
-make qnx qnx-check vm-test      # head unit build, QNX 6.5 checks
-make anims                      # docs/screens/*.webp
+make -j"$(nproc)" host && make test   # the SDK (with LVGL) is ../sdk
+make qnx qnx-check vm-test            # head unit build, QNX 6.5 checks
+make text                             # after editing text/*.txt
+make anims                            # docs/screens/*.webp (NBT_THEME, NBT_LANGUAGE)
 ```
 
-CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`:
-[SDK 0.7.0](https://github.com/NBTFoundry/sdk/releases/tag/v0.7.0).
+Texts live in `text/<language>.txt`; `make text` regenerates `src/text.*` and
+the fonts of their Chinese and Japanese characters (`src/fonts`, Noto Sans
+CJK).
+
+CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`
+(SDK main with the UI kit, until the SDK release that carries it).
 
 ## License
 
-MPL-2.0. Third-party notices (LVGL, Tiny TTF, Montserrat, SDK) in
-[legal/NOTICE.txt](legal/NOTICE.txt).
+MPL-2.0; the fonts in `src/fonts` OFL-1.1. Third-party notices (the SDK,
+LVGL, Montserrat, Noto Sans CJK) in [legal/NOTICE.txt](legal/NOTICE.txt).

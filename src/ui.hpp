@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-// The screens, in LVGL: a top bar (page name, page dots, where the data
-// comes from), then one page at a time:
+// The screens, in LVGL objects of the application's own (the SDK's
+// nbt::ui::Surface) in NBT Manager's theme, language and fonts: a top bar
+// (page name, page dots, where the data comes from), then one page at a
+// time:
 //   ENGINE        boost, lambda and timing as round gauges
 //   FUEL & AIR    rpm, rail pressure, air mass, throttle, load, boost target
 //   TEMPERATURES  coolant, oil, intake air, charge air, ambient, catalyst
@@ -12,6 +14,7 @@
 //   MORE          custom values and whatever else the car gives
 //   CONNECTION    the gateway, the DME, what answers, what failed
 // The iDrive controller turns the pages and its push resets the peaks.
+// Built once, then only what changed is set and drawn.
 #ifndef GAUGES_UI_HPP
 #define GAUGES_UI_HPP
 
@@ -20,6 +23,7 @@
 
 #include "channels.hpp"
 #include "dme.hpp"
+#include "lvgl.h"
 #include "units.hpp"
 
 namespace gauges {
@@ -57,9 +61,14 @@ public:
     };
 
     Ui();
-    /* Builds every page on LVGL's active screen, `width` x `height` pixels,
-     * with text from the TrueType font `ttf` (kept by the caller). */
-    bool init(int width, int height, const uint8_t *ttf, size_t ttf_size);
+    ~Ui();
+    /* Builds every page on `screen`, `width` x `height` pixels, in the
+     * theme and language set (nbt::ui::set_theme, set_language, use_fonts):
+     * again whenever the screen was made anew. The page, the units and the
+     * drivetrain stay. */
+    bool init(lv_obj_t *screen, int width, int height);
+    /* Forgets the pages (before their screen goes away). */
+    void release();
     /* Display units and the boost gauge's top (kPa, relative). */
     void configure(const Units &units, float boost_max);
     void show_page(int page);
@@ -70,8 +79,9 @@ public:
     /* Updates every visible widget; call once per frame before LVGL draws. */
     void update(const UiInput &in);
     void set_drivetrain(Drivetrain drivetrain);
-    /* Forgets the torque and power curves (the controller's push). */
-    void reset_peaks();
+    /* Forgets the torque and power curves (the controller's push) and says
+     * so for a moment. */
+    void reset_peaks(uint64_t now_ms);
     /* Whether the car showed a diesel (fuel type, a particulate filter): the
      * IGNITION page is then DPF. It stays so once seen. */
     bool diesel() const;
@@ -81,12 +91,9 @@ private:
     Ui &operator=(const Ui &);
 
     int page_;
-    bool built_;
+    bool built_, configured_;
     uint64_t last_slow_ms_;
 };
-
-/* LVGL's warnings into the application's log. */
-void ui_install_log();
 
 } // namespace gauges
 

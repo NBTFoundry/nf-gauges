@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: Italian). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = MOTORE
+page_fuel_air = CARBURANTE & ARIA
+page_temperatures = TEMPERATURE
+page_ignition = ACCENSIONE
+page_transmission = TRASMISSIONE
+page_more = ALTRO
+page_connection = CONNESSIONE
+page_dpf = DPF
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = DATI IDRIVE
+status_waiting = IN ATTESA DEI DATI
+status_no_car_data = NESSUN DATO
+status_searching = RICERCA
+status_connecting = CONNESSIONE
+
+# The values' names.
+rpm = GIRI
+speed = VELOCITÀ
+boost = TURBO
+boost_target = TURBO OBIETTIVO
+manifold = COLLETTORE
+barometric = PRESSIONE ATM.
+lambda = LAMBDA
+lambda_target = LAMBDA OBIETTIVO
+timing = ANTICIPO
+rail = PRESSIONE RAIL
+fuel_supply = ALIMENTAZIONE
+oil_pressure = PRESSIONE OLIO
+coolant = REFRIGERANTE
+oil = OLIO
+intake_air = ARIA ASPIRATA
+charge_air = ARIA SOVRALIM.
+ambient = ESTERNA
+catalyst = CATALIZZATORE
+throttle = FARFALLA
+pedal = PEDALE
+load = CARICO
+air_mass = MASSA ARIA
+short_trim = CORR. BREVE
+long_trim = CORR. LUNGA
+battery = BATTERIA
+torque = COPPIA
+front_left = ANT. SINISTRA
+front_right = ANT. DESTRA
+rear_left = POST. SINISTRA
+rear_right = POST. DESTRA
+slip_fl = SLITT. AS
+slip_fr = SLITT. AD
+slip_rl = SLITT. PS
+slip_rr = SLITT. PD
+steering = STERZO
+lateral = LATERALE
+longitudinal = LONGITUDINALE
+front_axle = ASSE ANTERIORE
+xdrive_clutch = FRIZIONE XDRIVE
+tyre_fl = GOMMA AS
+tyre_fr = GOMMA AD
+tyre_rl = GOMMA PS
+tyre_rr = GOMMA PD
+gear = MARCIA
+drive_mode = MODALITÀ
+gearbox_oil = OLIO CAMBIO
+fuel_type = CARBURANTE
+soot_load = CARICO FULIGGINE
+regeneration = RIGENERAZIONE
+pressure_drop = CADUTA PRESSIONE
+filter_inlet = INGRESSO FILTRO
+filter_outlet = USCITA FILTRO
+regen_every = RIGEN. OGNI
+since_regen = DA RIGEN.
+soot_mass = MASSA FULIGGINE
+ash = CENERE
+cylinder = CIL {1}
+
+# The particulate filter's regeneration.
+regen_off = SPENTA
+regen_on = ACCESA
+regen_passive = PASSIVA
+regen_active = ATTIVA
+
+# Gauges, tiles, IGNITION.
+peak = PICCO {1}
+max = MAX {1}
+corrections = CORREZIONI
+corrections_note = Le correzioni per cilindro vengono da un file di definizioni: vedi il README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = COPPIA & POTENZA
+power = POTENZA
+power_unit = CV
+rpm_axis = x1000 GIRI/MIN
+dyno_at = {1} @ {2}
+dyno_max = MAX {1}  {2}
+dyno_empty = Le curve si riempiono mentre il motore gira.
+drive = TRAZIONE
+front = ANTERIORE
+rear = POSTERIORE
+rear_wheel_drive = TRAZIONE POSTERIORE
+set_drivetrain = SCEGLILA NELLE IMPOSTAZIONI
+clutch = FRIZIONE  {1}
+left = S
+right = D
+slip = SLITT. {1}
+tyre = GOMMA {1}
+transmission_note = Velocità ruote (DSC), ripartizione e cambio: da un file di definizioni, vedi il README.
+
+# CONNECTION: where the values come from.
+info_source = FONTE
+info_dme = DME
+info_gateway = GATEWAY
+info_tester = tester {1}
+info_index = INDICE DME
+info_standard = VALORI STANDARD
+info_obd = (OBD modo 01)
+info_definitions = FILE DI DEFINIZIONI
+info_values = {1} valori, {2} rispondono
+info_refused = , {1} rifiutati
+info_requests = RICHIESTE
+info_answered = {1}, {2} con risposta
+info_timed_out = , {1} scadute
+info_connections = CONNESSIONI
+info_problem = ULTIMO PROBLEMA
+info_none = nessuno
+info_searched = CERCATO
+info_car_data = DATI IDRIVE
+info_version = VERSIONE
+source_auto = automatica (DME, poi dati iDrive)
+source_dme = solo DME
+source_car_data = solo dati iDrive
+source_demo = demo
+dme_off = spenta
+dme_searching = ricerca del gateway
+dme_connecting = connessione
+dme_identifying = interrogazione della DME
+dme_reading = lettura
+dme_waiting = nuovo tentativo a breve
+dme_rate = lettura, {1} al secondo
+dme_rate_batched = lettura, {1} al secondo, in blocco
+path_gateway = il gateway dell'auto
+path_most = il collegamento MOST
+car_data_not_granted = non concessi
+car_data_receiving = in ricezione
+car_data_nothing = concessi, ancora nulla
+hint = RUOTA: PAGINA    PREMI: AZZERA PICCHI    BACK: CHIUDI
+peaks_reset = Picchi azzerati
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Motore
+phone_fuel_air = Carburante & aria
+phone_temperatures = Temperature
+phone_ignition = Accensione
+phone_transmission = Trasmissione
+phone_more = Altro
+phone_connection = Connessione
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Valori da: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = Dati iDrive
+phone_searching = Ricerca
+phone_connecting = Connessione
+phone_page = Pagina in auto
+phone_no_values = Ancora nessun valore.
+phone_reset = Azzera i picchi
+phone_value = {1}: {2}
+phone_top = {1}, max {2}
+phone_dme_line = DME: {1}
+phone_gateway = Gateway: {1}
+phone_none_found = nessuno trovato
+phone_problem = Ultimo problema: {1}
+phone_car_data_line = Dati iDrive: {1}
+phone_nothing_yet = ancora nulla
+phone_version = Versione: {1}

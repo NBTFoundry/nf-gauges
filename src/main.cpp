@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // Gauges: live engine values on the iDrive screen. The DME through the car's
-// gateway (dme.cpp), iDrive's own car data, or a simulated drive; LVGL draws
-// the pages (ui.cpp) on the SDK's OpenGL ES 2 window (display_gl.cpp).
+// gateway (dme.cpp), iDrive's own car data, or a simulated drive; the pages
+// (ui.cpp) are LVGL objects of the application's own, drawn where they
+// changed and shown in the SDK's window (nbt::ui::Window, Surface), in NBT
+// Manager's theme and language.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,26 +11,23 @@
 
 #include "channels.hpp"
 #include "defs.hpp"
-#include "display_gl.hpp"
-#include "frame_timing.hpp"
 #include "dme.hpp"
-#include "lvgl.h"
 #include "nbt/app/car_data.hpp"
 #include "nbt/app/clock.hpp"
 #include "nbt/app/files.hpp"
 #include "nbt/app/lifecycle.hpp"
 #include "nbt/app/log.hpp"
-#include "nbt/app/video.hpp"
-#include "nbt/controller/input.hpp"
-#include "nbt/touch/input.hpp"
+#include "nbt/ui/surface.hpp"
+#include "nbt/ui/window.hpp"
 #include "phone_page.hpp"
+#include "nbt/ui/text.hpp"
 #include "sources.hpp"
+#include "text.hpp"
 #include "ui.hpp"
 #include "units.hpp"
 
 extern "C" {
-extern const unsigned char gauges_font_ttf[];
-extern const unsigned int gauges_font_ttf_size;
+extern const nbt_ui_font_set gauges_fonts; // src/fonts (make text)
 extern const char gauges_version[];
 }
 
@@ -36,7 +35,7 @@ namespace {
 
 using gauges::SourceMode;
 
-const int kFrameMs = 33;
+const unsigned kFrameMs = 33;
 
 struct Config {
     gauges::Units units;
@@ -132,57 +131,61 @@ struct Input {
     bool reset, leave;
 };
 
-// A horizontal swipe turns one page. A cancelled or mostly vertical drag
-// leaves the page where it was.
-struct Swipe {
-    int width, start_x, start_y, pages;
-};
-void on_touch(void *context, const nbt::touch::Event &event) {
-    Swipe &swipe = *static_cast<Swipe *>(context);
-    if (event.phase == nbt::touch::Down) {
-        swipe.start_x = event.x;
-        swipe.start_y = event.y;
-    } else if (event.phase == nbt::touch::Up) {
-        const int dx = event.x - swipe.start_x, dy = event.y - swipe.start_y;
-        if (abs(dx) >= swipe.width / 8 && abs(dx) > 2 * abs(dy)) {
-            swipe.pages += dx < 0 ? 1 : -1;
-        }
-    }
-}
-void on_controller(void *context, const nbt_controller_wire_state &,
-                   const nbt::controller::Event &event) {
-    Input *in = static_cast<Input *>(context);
-    in->turn += event.rotation;
-    if (event.pressed & NBT_CONTROLLER_TILT_RIGHT) {
+// Every input as the SDK's moves (nbt::ui::Nav): the knob, a tilt, the
+// arrows, a pad and a finger's drag up or down turn the pages, as a tap on
+// the screen's left or right third; the knob's push or a finger held resets
+// the peaks; BACK, a swipe to the right, Escape or the window closed leave.
+void take(const nbt::ui::NavEvent &e, int width, Input *in) {
+    switch (e.key) {
+    case nbt::ui::kNavNext:
+    case nbt::ui::kNavDown:
+    case nbt::ui::kNavRight:
+    case nbt::ui::kNavPageDown:
         ++in->turn;
-    }
-    if (event.pressed & NBT_CONTROLLER_TILT_LEFT) {
+        break;
+    case nbt::ui::kNavPrev:
+    case nbt::ui::kNavUp:
+    case nbt::ui::kNavLeft:
+    case nbt::ui::kNavPageUp:
         --in->turn;
-    }
-    if (event.pressed & NBT_CONTROLLER_PUSH) {
+        break;
+    case nbt::ui::kNavTap:
+        in->turn += e.x < width / 3 ? -1 : e.x >= width - width / 3 ? 1 : 0;
+        break;
+    case nbt::ui::kNavSelect:
+    case nbt::ui::kNavHold:
         in->reset = true;
-    }
-    if (event.pressed & (NBT_CONTROLLER_BACK | NBT_CONTROLLER_MENU)) {
+        break;
+    case nbt::ui::kNavBack:
+    case nbt::ui::kNavQuit:
         in->leave = true;
+        break;
+    default:
+        break;
     }
 }
 
-uint32_t tick_ms() {
-    return static_cast<uint32_t>(nbt::app::monotonic_ms());
-}
-
+// Where the values come from: in NBT Manager's status line (printable ASCII,
+// English), or on the phone's page (`phone`: in the manager's language).
 void status_text(char *out, size_t size, const gauges::DmeStatus &dme, SourceMode mode,
-                 int car_fresh) {
+                 int car_fresh, bool phone) {
+    using gauges::tr;
     if (mode == gauges::kSourceDemo) {
-        snprintf(out, size, "Demo");
+        snprintf(out, size, "%s", phone ? tr(gauges::T_PHONE_DEMO) : "Demo");
     } else if (dme.state == gauges::DmeStatus::kRunning && mode != gauges::kSourceCarData) {
-        snprintf(out, size, "DME %.0f Hz", static_cast<double>(dme.rate_hz));
+        char rate[16];
+        snprintf(rate, sizeof(rate), "%.0f", static_cast<double>(dme.rate_hz));
+        if (phone) {
+            nbt::ui::textf(out, size, tr(gauges::T_PHONE_DME), rate);
+        } else {
+            snprintf(out, size, "DME %s Hz", rate);
+        }
     } else if (car_fresh && mode != gauges::kSourceDme) {
-        snprintf(out, size, "iDrive car data");
+        snprintf(out, size, "%s", phone ? tr(gauges::T_PHONE_CAR_DATA) : "iDrive car data");
     } else if (dme.state == gauges::DmeStatus::kSearching) {
-        snprintf(out, size, "Searching");
+        snprintf(out, size, "%s", phone ? tr(gauges::T_PHONE_SEARCHING) : "Searching");
     } else {
-        snprintf(out, size, "Connecting");
+        snprintf(out, size, "%s", phone ? tr(gauges::T_PHONE_CONNECTING) : "Connecting");
     }
 }
 
@@ -200,43 +203,32 @@ int main(int argc, char **argv) {
     Config config = read_config(lifecycle.settings());
     nbt::app::log_set_debug(config.debug);
 
-    nbt::app::VideoEgl video;
+    // The window (in a health check only its frame), the pages on a screen
+    // of the application's own, one frame: also in a health check, so the
+    // check covers them.
     const bool user = lifecycle.is_user_mode();
-    if (user) {
-        const nbt::app::VideoConfig window = {"Gauges", 1280, 480};
-        if (!video.init(lifecycle.surface_id(), &window)) {
-            nbt::app::log_info("no window: the car will not show it");
-            return 1;
-        }
-    }
-    // LVGL, the screens and one frame: also in a health check, without a
-    // window, so the check covers them.
     nbt::app::log_stage("lvgl");
-    lv_init();
-    gauges::ui_install_log();
-    lv_tick_set_cb(&tick_ms);
-    const int width = user ? video.window_width() : 1280;
-    const int height = user ? video.window_height() : 480;
-    gauges::DisplayGl display;
-    gauges::Ui ui;
-    if (!display.init(width, height, user) ||
-        !ui.init(width, height, gauges_font_ttf, gauges_font_ttf_size)) {
-        nbt::app::log_info("the screens could not be built (%dx%d)", width, height);
+    nbt::ui::Window window;
+    const nbt::ui::WindowConfig window_config = {"Gauges", 1280, 480, false, &gauges_fonts, kFrameMs};
+    if (!window.open(lifecycle, window_config)) {
+        nbt::app::log_info("no window: the car will not show it");
         return 1;
     }
+    nbt::ui::Surface own;
+    gauges::Ui ui;
     ui.configure(config.units, config.boost_max);
     ui.set_drivetrain(config.drivetrain);
     ui.show_page(load_page(lifecycle.data_dir()));
+    bool rebound = false;
+    if (!own.bind(window.frame(), false, &rebound) || !ui.init(own.screen(), window.width(), window.height())) {
+        nbt::app::log_info("the screens could not be built (%dx%d)", window.width(), window.height());
+        return 1;
+    }
+    // The health check logs the first frame's digest: the desktop's and the
+    // car's must be equal (make vm-test).
     nbt::app::log_stage("first frame");
-    lv_refr_now(NULL);
-    if (display.take_frame() && user) {
-        display.draw(width, height);
-        video.swap();
-    }
-    if (!user) { // the health check: the desktop's and the car's must be equal (make vm-test)
-        nbt::app::log_info("first frame %08x", display.digest());
-    }
-    nbt::app::log_info("screens ready, %dx%d", width, height);
+    window.show(own);
+    nbt::app::log_info("screens ready, %dx%d", window.width(), window.height());
 
     gauges::Store *store = new gauges::Store;
     gauges::DefinitionSet *defs = new gauges::DefinitionSet;
@@ -261,37 +253,19 @@ int main(int argc, char **argv) {
     }
     nbt::app::log_stage("running");
 
-    nbt::touch::Pointer pointer;
-    Swipe swipe = {width, 0, 0, 0};
-    nbt::controller::Input controller;
     gauges::Sample *samples = new gauges::Sample[gauges::kChannelCount];
     const uint64_t start = nbt::app::monotonic_ms();
     uint64_t last_car = 0, car_fresh_until = 0;
-    gauges::FrameTiming timing(kFrameMs);
     int result = 0;
     while (!lifecycle.stopping()) {
         const uint64_t frame_start = nbt::app::monotonic_ms();
-        swipe.pages = 0;
-        pointer.poll(lifecycle.touch_fd(), width, height, &on_touch, &swipe);
-        Input in = {swipe.pages, false, false};
-        if (lifecycle.controller_fd() >= 0) {
-            controller.poll(lifecycle.controller_fd(), &on_controller, &in);
-        }
-        nbt::app::HostEvent ev;
-        while (user && video.poll_event(&ev)) {
-            if (ev.type == nbt::app::HostEvent::kClose) {
-                in.leave = true;
-            } else if (ev.type == nbt::app::HostEvent::kKeyDown) {
-                if (ev.key == nbt::app::kHostKeyRight || ev.key == nbt::app::kHostKeyDown) {
-                    ++in.turn;
-                } else if (ev.key == nbt::app::kHostKeyLeft || ev.key == nbt::app::kHostKeyUp) {
-                    --in.turn;
-                } else if (ev.key == nbt::app::kHostKeyReturn || ev.key == ' ') {
-                    in.reset = true;
-                } else if (ev.key == nbt::app::kHostKeyEscape) {
-                    in.leave = true;
-                }
-            }
+        // A finger: a quarter of the height per page dragged, a twentieth
+        // forgiven for a tap, a quarter of the width to the right for BACK.
+        window.nav().configure_touch(window.height() / 4, window.height() / 20, window.width() / 4, 1000);
+        window.poll(frame_start);
+        Input in = {0, false, false};
+        for (nbt::ui::NavEvent e; window.next(frame_start, &e);) {
+            take(e, window.width(), &in);
         }
         if (in.leave) {
             nbt::app::log_info("BACK: closing");
@@ -309,12 +283,12 @@ int main(int argc, char **argv) {
             ui.turn(in.turn);
             save_page(lifecycle.data_dir(), ui.page());
         }
+        const uint64_t now = nbt::app::monotonic_ms();
         if (in.reset) {
             store->reset_peaks();
-            ui.reset_peaks();
+            ui.reset_peaks(now);
             nbt::app::log_info("peaks reset");
         }
-        const uint64_t now = nbt::app::monotonic_ms();
         // The sources.
         if (config.mode == gauges::kSourceDemo) {
             gauges::demo_values(now - start, store, now);
@@ -327,7 +301,7 @@ int main(int argc, char **argv) {
         gauges::DmeStatus dme_status;
         dme.status(&dme_status);
         char status[32];
-        status_text(status, sizeof(status), dme_status, config.mode, now < car_fresh_until);
+        status_text(status, sizeof(status), dme_status, config.mode, now < car_fresh_until, false);
         bool changed = false;
         lifecycle.tick(now, status, &changed);
         if (changed) {
@@ -345,7 +319,23 @@ int main(int argc, char **argv) {
             nbt::app::log_info("settings changed");
         }
         (void)lifecycle.consume_show_requested();
-        if (user) {
+        if (window.has_window()) {
+            // A window made anew (resized on the desktop) took its screen
+            // along: the pages are built again.
+            rebound = false;
+            if (!own.bind(window.frame(), false, &rebound)) {
+                nbt::app::log_info("the screens could not be drawn (%dx%d)", window.width(), window.height());
+                result = 1;
+                break;
+            }
+            if (rebound) {
+                if (!ui.init(own.screen(), window.width(), window.height())) {
+                    nbt::app::log_info("the screens could not be built (%dx%d)", window.width(), window.height());
+                    result = 1;
+                    break;
+                }
+                nbt::app::log_info("screens built again, %dx%d", window.width(), window.height());
+            }
             store->snapshot(samples);
             gauges::UiInput ui_in;
             ui_in.samples = samples;
@@ -364,32 +354,29 @@ int main(int argc, char **argv) {
             phone_in.now_ms = now;
             phone_in.page = ui.page();
             phone_in.diesel = ui.diesel();
-            phone_in.status = status;
+            char phone_status[128];
+            status_text(phone_status, sizeof(phone_status), dme_status, config.mode, now < car_fresh_until, true);
+            phone_in.status = phone_status;
             phone_in.dme = &dme_status;
             phone_in.car_data = car_data;
             phone_in.car_data_fresh = now < car_fresh_until;
             phone_in.units = config.units;
             phone_in.version = gauges_version;
             phone.show(phone_in, in.turn != 0 || tapped != gauges::PhonePage::kNone);
-            const uint64_t drawing = gauges::FrameTiming::now_us();
-            lv_timer_handler();
-            if (display.take_frame()) {
-                const uint64_t drawn = gauges::FrameTiming::now_us();
-                display.draw(width, height);
-                video.swap();
-                timing.frame(drawing, drawn, gauges::FrameTiming::now_us());
-            }
+            window.show(own);
         }
+        // About 30 frames a second, sooner with input.
         const uint64_t spent = nbt::app::monotonic_ms() - frame_start;
-        usleep(static_cast<useconds_t>((spent < static_cast<uint64_t>(kFrameMs) ? kFrameMs - spent : 1) * 1000));
+        window.wait(spent < static_cast<uint64_t>(kFrameMs) ? static_cast<unsigned>(kFrameMs - spent) : 1u);
     }
     nbt::app::log_stage("closing");
     lifecycle.send_ready();
     const bool dme_stopped = dme.stop(1200);
     delete[] samples;
     delete defs;
-    display.shutdown();
-    video.shutdown();
+    ui.release();
+    own.release();
+    window.close();
     if (!dme_stopped) {
         nbt::app::log_info("dme: still busy while closing; finishing exit");
         lifecycle.close_fds();

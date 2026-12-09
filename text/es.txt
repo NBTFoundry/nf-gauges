@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: Spanish). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = MOTOR
+page_fuel_air = COMBUSTIBLE Y AIRE
+page_temperatures = TEMPERATURAS
+page_ignition = ENCENDIDO
+page_transmission = TRANSMISIÓN
+page_more = MÁS
+page_connection = CONEXIÓN
+page_dpf = FAP
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = DATOS IDRIVE
+status_waiting = ESPERANDO DATOS
+status_no_car_data = SIN DATOS
+status_searching = BUSCANDO
+status_connecting = CONECTANDO
+
+# The values' names.
+rpm = RPM
+speed = VELOCIDAD
+boost = TURBO
+boost_target = TURBO OBJETIVO
+manifold = COLECTOR
+barometric = PRESIÓN ATM.
+lambda = LAMBDA
+lambda_target = LAMBDA OBJETIVO
+timing = AVANCE
+rail = PRESIÓN RAIL
+fuel_supply = ALIMENTACIÓN
+oil_pressure = PRESIÓN ACEITE
+coolant = REFRIGERANTE
+oil = ACEITE
+intake_air = AIRE ADMISIÓN
+charge_air = AIRE SOBREALIM.
+ambient = EXTERIOR
+catalyst = CATALIZADOR
+throttle = MARIPOSA
+pedal = PEDAL
+load = CARGA
+air_mass = MASA DE AIRE
+short_trim = CORR. CORTA
+long_trim = CORR. LARGA
+battery = BATERÍA
+torque = PAR
+front_left = DEL. IZQUIERDA
+front_right = DEL. DERECHA
+rear_left = TRAS. IZQUIERDA
+rear_right = TRAS. DERECHA
+slip_fl = DESLIZ. DI
+slip_fr = DESLIZ. DD
+slip_rl = DESLIZ. TI
+slip_rr = DESLIZ. TD
+steering = DIRECCIÓN
+lateral = LATERAL
+longitudinal = LONGITUDINAL
+front_axle = EJE DELANTERO
+xdrive_clutch = EMBRAGUE XDRIVE
+tyre_fl = NEUM. DI
+tyre_fr = NEUM. DD
+tyre_rl = NEUM. TI
+tyre_rr = NEUM. TD
+gear = MARCHA
+drive_mode = MODO
+gearbox_oil = ACEITE CAMBIO
+fuel_type = COMBUSTIBLE
+soot_load = CARGA HOLLÍN
+regeneration = REGENERACIÓN
+pressure_drop = CAÍDA DE PRESIÓN
+filter_inlet = ENTRADA FILTRO
+filter_outlet = SALIDA FILTRO
+regen_every = REGEN. CADA
+since_regen = DESDE REGEN.
+soot_mass = MASA HOLLÍN
+ash = CENIZA
+cylinder = CIL {1}
+
+# The particulate filter's regeneration.
+regen_off = NO
+regen_on = SÍ
+regen_passive = PASIVA
+regen_active = ACTIVA
+
+# Gauges, tiles, IGNITION.
+peak = PICO {1}
+max = MÁX {1}
+corrections = CORRECCIONES
+corrections_note = Las correcciones por cilindro vienen de un archivo de definiciones: ver el README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = PAR Y POTENCIA
+power = POTENCIA
+power_unit = CV
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = MÁX {1}  {2}
+dyno_empty = Las curvas se llenan mientras el motor gira.
+drive = TRACCIÓN
+front = DELANTERO
+rear = TRASERO
+rear_wheel_drive = TRACCIÓN TRASERA
+set_drivetrain = ELÍGELA EN AJUSTES
+clutch = EMBRAGUE  {1}
+left = I
+right = D
+slip = DESLIZ. {1}
+tyre = NEUM. {1}
+transmission_note = Ruedas (DSC), reparto (caja de transferencia) y cambio: de un archivo de definiciones, ver el README.
+
+# CONNECTION: where the values come from.
+info_source = FUENTE
+info_dme = DME
+info_gateway = PASARELA
+info_tester = probador {1}
+info_index = ÍNDICE DME
+info_standard = VALORES ESTÁNDAR
+info_obd = (OBD modo 01)
+info_definitions = ARCHIVO DE DEFINICIONES
+info_values = {1} valores, {2} responden
+info_refused = , {1} rechazados
+info_requests = PETICIONES
+info_answered = {1}, {2} respondidas
+info_timed_out = , {1} sin respuesta
+info_connections = CONEXIONES
+info_problem = ÚLTIMO PROBLEMA
+info_none = ninguno
+info_searched = BUSCADO
+info_car_data = DATOS IDRIVE
+info_version = VERSIÓN
+source_auto = automática (DME, luego datos de iDrive)
+source_dme = solo DME
+source_car_data = solo datos de iDrive
+source_demo = demo
+dme_off = apagada
+dme_searching = buscando la pasarela
+dme_connecting = conectando
+dme_identifying = consultando la DME
+dme_reading = leyendo
+dme_waiting = reintento en breve
+dme_rate = leyendo, {1} por segundo
+dme_rate_batched = leyendo, {1} por segundo, en bloque
+path_gateway = la pasarela del coche
+path_most = el enlace MOST
+car_data_not_granted = no concedidos
+car_data_receiving = recibiendo
+car_data_nothing = concedidos, nada aún
+hint = GIRAR: PÁGINA    PULSAR: REINICIAR PICOS    BACK: CERRAR
+peaks_reset = Picos reiniciados
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Motor
+phone_fuel_air = Combustible y aire
+phone_temperatures = Temperaturas
+phone_ignition = Encendido
+phone_transmission = Transmisión
+phone_more = Más
+phone_connection = Conexión
+phone_dpf = FAP
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Valores de: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = Datos de iDrive
+phone_searching = Buscando
+phone_connecting = Conectando
+phone_page = Página en el coche
+phone_no_values = Aún no hay valores.
+phone_reset = Reiniciar picos
+phone_value = {1}: {2}
+phone_top = {1}, máx. {2}
+phone_dme_line = DME: {1}
+phone_gateway = Pasarela: {1}
+phone_none_found = ninguna encontrada
+phone_problem = Último problema: {1}
+phone_car_data_line = Datos de iDrive: {1}
+phone_nothing_yet = nada aún
+phone_version = Versión: {1}

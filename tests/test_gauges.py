@@ -151,7 +151,7 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(gw.close)
         return gw
 
-    def test_touch_swipe_turns_one_page(self):
+    def test_touch_drag_and_tap_turn_one_page(self):
         sender, reader = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.addCleanup(sender.close)
         self.addCleanup(reader.close)
@@ -161,14 +161,25 @@ class GatewayTest(unittest.TestCase):
                   pass_fds=(reader.fileno(),))
         self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
         app.wait(r"screens ready")
-        for seq, (phase, x) in enumerate(((1, 900), (2, 640), (3, 300))):
-            sender.send(struct.pack("<BBBBIHHBBHH", 84, 1, 1, 0, seq, 1280, 480, 0, phase, x, 200))
         page = self.data / "page"
-        deadline = time.monotonic() + 5
-        while not page.exists() and time.monotonic() < deadline:
-            time.sleep(0.02)
-        self.assertEqual(page.read_text().strip(), "1")
+
+        def touch(seq, points, shown):
+            # A finger: down, moved, lifted (the SDK's touch protocol).
+            for i, (phase, x, y) in enumerate(points):
+                sender.send(struct.pack("<BBBBIHHBBHH", 84, 1, 1, 0, seq + i, 1280, 480, 0, phase, x, y))
+            deadline = time.monotonic() + 5
+            while (not page.exists() or page.read_text().strip() != shown) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(page.read_text().strip(), shown)
+
+        # Dragged up a quarter of the screen's height: the next page.
+        touch(0, ((1, 640, 400), (2, 640, 330), (2, 640, 260), (3, 640, 260)), "1")
+        # A tap on the right third: the next one again.
+        touch(4, ((1, 1100, 240), (3, 1100, 240)), "2")
         self.assertEqual(app.stop(), 0)
+        # The pages were built once and changed in place since.
+        self.assertNotIn(b"screens built again", app.buf)
+        self.assertFalse([line for line in app.seen if "screens built again" in line])
 
     def test_finds_the_gateway_and_reads_the_standard_values_batched(self):
         gw = self.gateway()

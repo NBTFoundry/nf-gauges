@@ -21,7 +21,8 @@ namespace gauges {
  * when they have a value. */
 int page_channels(int page, bool diesel, const Sample *samples, int *out, int max);
 
-/* The page's name on the phone ("Fuel & air"), and back; -1 for no page. */
+/* The page's name on the phone ("Fuel & air", in NBT Manager's language),
+ * and back; -1 for no page. */
 const char *phone_page_name(int page, bool diesel);
 int phone_page_by_name(const char *name, bool diesel);
 
@@ -34,7 +35,7 @@ struct PhoneInput {
     uint64_t now_ms;
     int page; // the car's page
     bool diesel;
-    const char *status; // where the values come from ("DME 12 Hz")
+    const char *status; // where the values come from ("DME 12 Hz", translated)
     const DmeStatus *dme;
     bool car_data;
     bool car_data_fresh;

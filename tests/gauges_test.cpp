@@ -13,6 +13,8 @@
 #include "hsfz.hpp"
 #include "hsfz_link.hpp"
 #include "obd.hpp"
+#include "names.hpp"
+#include "nbt/ui/text.hpp"
 #include "phone_page.hpp"
 #include "sources.hpp"
 #include "ui.hpp"
@@ -530,6 +532,19 @@ void test_phone_page() {
     Sample gear = {3.0f, 0.0f, 3.0f, 1000, 0, kCarData, true};
     phone_value_line(line, sizeof(line), kGear, gear, 4.0f, metric, 2000);
     CHECK(!strcmp(line, "GEAR: S3"));
+    // In NBT Manager's language: the names, the pages and the regeneration.
+    nbt::ui::set_language(nbt::ui::kFrench);
+    CHECK(!strcmp(phone_page_name(Ui::kFuelAir, false), "Carburant & air"));
+    CHECK(!strcmp(phone_page_name(Ui::kIgnition, true), "FAP"));
+    CHECK(phone_page_by_name("FAP", true) == Ui::kIgnition);
+    CHECK(phone_page_by_name("Fuel & air", false) == -1);
+    phone_value_line(line, sizeof(line), kBoost, boost, -1.0f, metric, 2000);
+    CHECK(!strcmp(line, "TURBO : 0.85 bar, max 1.20"));
+    Sample regen = {2.0f, 0.0f, 2.0f, 1000, 0, kDme, true};
+    phone_value_line(line, sizeof(line), kDpfRegen, regen, -1.0f, metric, 2000);
+    CHECK(!strcmp(line, "R\xc3\x89G\xc3\x89N\xc3\x89RATION : PASSIVE"));
+    nbt::ui::set_language(nbt::ui::kEnglish);
+    CHECK(!strcmp(channel_name(kCorr1 + 2), "CYL 3"));
 }
 
 int main() {

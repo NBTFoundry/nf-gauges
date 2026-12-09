@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: French). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = MOTEUR
+page_fuel_air = CARBURANT & AIR
+page_temperatures = TEMPÉRATURES
+page_ignition = ALLUMAGE
+page_transmission = TRANSMISSION
+page_more = PLUS
+page_connection = CONNEXION
+page_dpf = FAP
+status_demo = DÉMO
+status_dme = DME  {1} HZ
+status_car_data = DONNÉES IDRIVE
+status_waiting = ATTENTE DES DONNÉES
+status_no_car_data = PAS DE DONNÉES
+status_searching = RECHERCHE
+status_connecting = CONNEXION
+
+# The values' names.
+rpm = RÉGIME
+speed = VITESSE
+boost = TURBO
+boost_target = TURBO CIBLE
+manifold = COLLECTEUR
+barometric = PRESSION ATMO.
+lambda = LAMBDA
+lambda_target = LAMBDA CIBLE
+timing = AVANCE
+rail = PRESSION RAMPE
+fuel_supply = ALIM. CARBURANT
+oil_pressure = PRESSION D'HUILE
+coolant = LIQUIDE REFR.
+oil = HUILE
+intake_air = AIR D'ADMISSION
+charge_air = AIR SURALIMENTÉ
+ambient = EXTÉRIEUR
+catalyst = CATALYSEUR
+throttle = PAPILLON
+pedal = PÉDALE
+load = CHARGE
+air_mass = DÉBIT D'AIR
+short_trim = CORR. COURTE
+long_trim = CORR. LONGUE
+battery = BATTERIE
+torque = COUPLE
+front_left = AVANT GAUCHE
+front_right = AVANT DROITE
+rear_left = ARRIÈRE GAUCHE
+rear_right = ARRIÈRE DROITE
+slip_fl = PATIN. AVG
+slip_fr = PATIN. AVD
+slip_rl = PATIN. ARG
+slip_rr = PATIN. ARD
+steering = DIRECTION
+lateral = LATÉRAL
+longitudinal = LONGITUDINAL
+front_axle = ESSIEU AVANT
+xdrive_clutch = EMBRAYAGE XDRIVE
+tyre_fl = PNEU AVG
+tyre_fr = PNEU AVD
+tyre_rl = PNEU ARG
+tyre_rr = PNEU ARD
+gear = RAPPORT
+drive_mode = MODE DE CONDUITE
+gearbox_oil = HUILE DE BOÎTE
+fuel_type = CARBURANT
+soot_load = CHARGE DE SUIES
+regeneration = RÉGÉNÉRATION
+pressure_drop = PERTE DE CHARGE
+filter_inlet = ENTRÉE FILTRE
+filter_outlet = SORTIE FILTRE
+regen_every = RÉGÉN. TOUS LES
+since_regen = DEPUIS RÉGÉN.
+soot_mass = MASSE DE SUIES
+ash = CENDRES
+cylinder = CYL {1}
+
+# The particulate filter's regeneration.
+regen_off = INACTIVE
+regen_on = EN COURS
+regen_passive = PASSIVE
+regen_active = ACTIVE
+
+# Gauges, tiles, IGNITION.
+peak = PIC {1}
+max = MAX {1}
+corrections = CORRECTIONS
+corrections_note = Les corrections par cylindre viennent d'un fichier de définitions : voir le README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = COUPLE & PUISSANCE
+power = PUISSANCE
+power_unit = ch
+rpm_axis = x1000 TR/MIN
+dyno_at = {1} @ {2}
+dyno_max = MAX {1}  {2}
+dyno_empty = Les courbes se remplissent pendant que le moteur tourne.
+drive = MOTRICITÉ
+front = AVANT
+rear = ARRIÈRE
+rear_wheel_drive = PROPULSION
+set_drivetrain = À CHOISIR DANS LES RÉGLAGES
+clutch = EMBRAYAGE  {1}
+left = G
+right = D
+slip = PATIN. {1}
+tyre = PNEU {1}
+transmission_note = Roues (DSC), répartition (boîte de transfert) et boîte : d'un fichier de définitions, voir le README.
+
+# CONNECTION: where the values come from.
+info_source = SOURCE
+info_dme = DME
+info_gateway = PASSERELLE
+info_tester = testeur {1}
+info_index = INDEX DME
+info_standard = VALEURS STANDARD
+info_obd = (OBD mode 01)
+info_definitions = FICHIER DE DÉFINITIONS
+info_values = {1} valeurs, {2} répondent
+info_refused = , {1} refusées
+info_requests = REQUÊTES
+info_answered = {1}, {2} répondues
+info_timed_out = , {1} sans réponse
+info_connections = CONNEXIONS
+info_problem = DERNIER PROBLÈME
+info_none = aucun
+info_searched = CHERCHÉ
+info_car_data = DONNÉES IDRIVE
+info_version = VERSION
+source_auto = automatique (DME, puis données iDrive)
+source_dme = DME seulement
+source_car_data = données iDrive seulement
+source_demo = démo
+dme_off = arrêtée
+dme_searching = recherche de la passerelle
+dme_connecting = connexion
+dme_identifying = interrogation de la DME
+dme_reading = lecture
+dme_waiting = nouvel essai bientôt
+dme_rate = lecture, {1} par seconde
+dme_rate_batched = lecture, {1} par seconde, groupée
+path_gateway = la passerelle de la voiture
+path_most = la liaison MOST
+car_data_not_granted = non accordées
+car_data_receiving = reçues
+car_data_nothing = accordées, rien encore
+hint = TOURNER : PAGE    APPUYER : PICS À ZÉRO    BACK : FERMER
+peaks_reset = Pics remis à zéro
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Moteur
+phone_fuel_air = Carburant & air
+phone_temperatures = Températures
+phone_ignition = Allumage
+phone_transmission = Transmission
+phone_more = Plus
+phone_connection = Connexion
+phone_dpf = FAP
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Valeurs : {1}
+phone_demo = Démo
+phone_dme = DME {1} Hz
+phone_car_data = Données iDrive
+phone_searching = Recherche
+phone_connecting = Connexion
+phone_page = Page sur la voiture
+phone_no_values = Pas encore de valeurs.
+phone_reset = Remettre les pics à zéro
+phone_value = {1} : {2}
+phone_top = {1}, max {2}
+phone_dme_line = DME : {1}
+phone_gateway = Passerelle : {1}
+phone_none_found = aucune trouvée
+phone_problem = Dernier problème : {1}
+phone_car_data_line = Données iDrive : {1}
+phone_nothing_yet = rien encore
+phone_version = Version : {1}

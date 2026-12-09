@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: Japanese). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = エンジン
+page_fuel_air = 燃料と吸気
+page_temperatures = 温度
+page_ignition = 点火
+page_transmission = 駆動系
+page_more = その他
+page_connection = 接続
+page_dpf = DPF
+status_demo = デモ
+status_dme = DME  {1} HZ
+status_car_data = IDRIVE 車両データ
+status_waiting = 車両データ待ち
+status_no_car_data = 車両データなし
+status_searching = 検索中
+status_connecting = 接続中
+
+# The values' names.
+rpm = 回転数
+speed = 車速
+boost = ブースト
+boost_target = 目標ブースト
+manifold = 吸気管
+barometric = 大気圧
+lambda = LAMBDA
+lambda_target = 目標 LAMBDA
+timing = 点火時期
+rail = レール圧
+fuel_supply = 燃料供給圧
+oil_pressure = 油圧
+coolant = 冷却水
+oil = オイル
+intake_air = 吸気
+charge_air = 過給気
+ambient = 外気
+catalyst = 触媒
+throttle = スロットル
+pedal = アクセル
+load = 負荷
+air_mass = 吸入空気量
+short_trim = 短期補正
+long_trim = 長期補正
+battery = バッテリー
+torque = トルク
+front_left = 左前
+front_right = 右前
+rear_left = 左後
+rear_right = 右後
+slip_fl = 左前スリップ
+slip_fr = 右前スリップ
+slip_rl = 左後スリップ
+slip_rr = 右後スリップ
+steering = ステアリング
+lateral = 横G
+longitudinal = 前後G
+front_axle = 前軸
+xdrive_clutch = XDRIVE クラッチ
+tyre_fl = 左前タイヤ
+tyre_fr = 右前タイヤ
+tyre_rl = 左後タイヤ
+tyre_rr = 右後タイヤ
+gear = ギア
+drive_mode = ドライブモード
+gearbox_oil = ミッション油温
+fuel_type = 燃料種類
+soot_load = すす堆積率
+regeneration = 再生
+pressure_drop = 差圧
+filter_inlet = フィルター入口
+filter_outlet = フィルター出口
+regen_every = 再生間隔
+since_regen = 前回再生から
+soot_mass = すす量
+ash = 灰
+cylinder = {1} 番
+
+# The particulate filter's regeneration.
+regen_off = オフ
+regen_on = オン
+regen_passive = パッシブ
+regen_active = アクティブ
+
+# Gauges, tiles, IGNITION.
+peak = ピーク {1}
+max = 最大 {1}
+corrections = 補正
+corrections_note = 気筒ごとの補正は定義ファイルから読み込みます。README を参照してください。
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = トルクと出力
+power = 出力
+power_unit = PS
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = 最大 {1}  {2}
+dyno_empty = エンジンの回転に合わせて曲線が描かれます。
+drive = 駆動
+front = 前
+rear = 後
+rear_wheel_drive = 後輪駆動
+set_drivetrain = 設定で選んでください
+clutch = クラッチ  {1}
+left = 左
+right = 右
+slip = スリップ {1}
+tyre = タイヤ {1}
+transmission_note = 車輪速（DSC）、配分（トランスファー）、変速機は定義ファイルから。README を参照。
+
+# CONNECTION: where the values come from.
+info_source = ソース
+info_dme = DME
+info_gateway = ゲートウェイ
+info_tester = テスター {1}
+info_index = DME インデックス
+info_standard = 標準値
+info_obd = （OBD モード 01）
+info_definitions = 定義ファイル
+info_values = {1} 個、応答 {2} 個
+info_refused = 、拒否 {1} 個
+info_requests = リクエスト
+info_answered = {1}、応答 {2}
+info_timed_out = 、タイムアウト {1}
+info_connections = 接続回数
+info_problem = 最後の問題
+info_none = なし
+info_searched = 検索先
+info_car_data = IDRIVE 車両データ
+info_version = バージョン
+source_auto = 自動（DME、次に iDrive 車両データ）
+source_dme = DME のみ
+source_car_data = iDrive 車両データのみ
+source_demo = デモ
+dme_off = オフ
+dme_searching = ゲートウェイを検索中
+dme_connecting = 接続中
+dme_identifying = DME に問い合わせ中
+dme_reading = 読み取り中
+dme_waiting = 再試行待ち
+dme_rate = 読み取り中、毎秒 {1} 回
+dme_rate_batched = 読み取り中、毎秒 {1} 回、一括
+path_gateway = 車両ゲートウェイ
+path_most = MOST リンク
+car_data_not_granted = 未許可
+car_data_receiving = 受信中
+car_data_nothing = 許可済み、まだなし
+hint = 回す：ページ    押す：ピークをリセット    BACK：閉じる
+peaks_reset = ピークをリセットしました
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = エンジン
+phone_fuel_air = 燃料と吸気
+phone_temperatures = 温度
+phone_ignition = 点火
+phone_transmission = 駆動系
+phone_more = その他
+phone_connection = 接続
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = データ元：{1}
+phone_demo = デモ
+phone_dme = DME {1} Hz
+phone_car_data = iDrive 車両データ
+phone_searching = 検索中
+phone_connecting = 接続中
+phone_page = 車の画面のページ
+phone_no_values = まだ値がありません。
+phone_reset = ピークをリセット
+phone_value = {1}：{2}
+phone_top = {1}、最高 {2}
+phone_dme_line = DME：{1}
+phone_gateway = ゲートウェイ：{1}
+phone_none_found = 見つかりません
+phone_problem = 最後の問題：{1}
+phone_car_data_line = iDrive 車両データ：{1}
+phone_nothing_yet = まだなし
+phone_version = バージョン：{1}

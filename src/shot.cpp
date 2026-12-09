@@ -2,6 +2,8 @@
 // Desktop tool, without a window: every page with the simulated drive as a
 // PNG (make shots: build/shots/<page>.png), or one page as a seamless loop of
 // raw frames for the README's animations (make anims: docs/screens/<page>.webp).
+// In NBT Manager's theme and language of NBT_THEME (bmw, mini, supra) and
+// NBT_LANGUAGE (en, fr, de, it, es, zh, ja); BMW in English without.
 //   gauges-shot <dir> [width height] [t_ms] [imperial] [afr]
 //   gauges-shot --frames <page> [width height] [fps] > frames.bgr0
 #include <math.h>
@@ -10,23 +12,19 @@
 #include <string.h>
 
 #include "channels.hpp"
-#include "display_gl.hpp"
 #include "dme.hpp"
-#include "lvgl.h"
+#include "nbt/ui/fonts.hpp"
+#include "nbt/ui/surface.hpp"
+#include "nbt/ui/text.hpp"
+#include "nbt/ui/theme.hpp"
 #include "sources.hpp"
 #include "ui.hpp"
 
 extern "C" {
-extern const unsigned char gauges_font_ttf[];
-extern const unsigned int gauges_font_ttf_size;
+extern const nbt_ui_font_set gauges_fonts;
 }
 
 namespace {
-
-uint32_t g_now = 0;
-uint32_t tick() {
-    return g_now;
-}
 
 uint32_t crc_table[256];
 
@@ -152,7 +150,8 @@ const uint64_t kClockBase = 100000;
 // Everything one picture needs.
 struct Scene {
     int width, height;
-    gauges::DisplayGl display;
+    nbt::ui::Frame frame;
+    nbt::ui::Surface surface;
     gauges::Ui ui;
     gauges::Store store;
     gauges::Sample samples[gauges::kChannelCount];
@@ -222,21 +221,35 @@ void dme_starting(uint64_t ms, gauges::DmeStatus *d) {
     d->requests = d->answers = static_cast<uint32_t>(12 + (ms - 4600) * 25 / 1000);
 }
 
+void scene_delete(Scene *s);
+
+void lvgl_line(const char *line) {
+    fprintf(stderr, "lvgl: %s\n", line);
+}
+
 Scene *scene_new(int width, int height, const gauges::Units &units) {
-    lv_init();
-    gauges::ui_install_log();
-    lv_tick_set_cb(&tick);
+    const char *theme = getenv("NBT_THEME"), *language = getenv("NBT_LANGUAGE");
+    nbt::ui::set_theme(nbt::ui::theme_from_code(theme && *theme ? theme : "bmw"));
+    nbt::ui::set_language(nbt::ui::language_from_code(language && *language ? language : "en"));
+    nbt::ui::use_fonts(&gauges_fonts);
+    nbt::ui::set_log(&lvgl_line);
     Scene *s = new Scene;
     s->diesel = false;
     s->width = width;
     s->height = height;
-    if (!s->display.init(width, height, false) ||
-        !s->ui.init(width, height, gauges_font_ttf, gauges_font_ttf_size)) {
+    memset(&s->frame, 0, sizeof(s->frame));
+    s->frame.pixels = static_cast<unsigned char *>(calloc(static_cast<size_t>(width) * 4, static_cast<size_t>(height)));
+    s->frame.width = static_cast<size_t>(width);
+    s->frame.height = static_cast<size_t>(height);
+    s->frame.stride = static_cast<size_t>(width) * 4;
+    bool rebound = false;
+    s->ui.configure(units, 200.0f);
+    if (!s->frame.pixels || !s->surface.bind(s->frame, false, &rebound) ||
+        !s->ui.init(s->surface.screen(), width, height)) {
         fprintf(stderr, "no display\n");
-        delete s;
+        scene_delete(s);
         return NULL;
     }
-    s->ui.configure(units, 200.0f);
     memset(&s->in, 0, sizeof(s->in));
     s->in.mode = gauges::kSourceAuto;
     dme_reading(&s->in.dme);
@@ -248,9 +261,15 @@ Scene *scene_new(int width, int height, const gauges::Units &units) {
     return s;
 }
 
+void scene_delete(Scene *s) {
+    s->ui.release();
+    s->surface.release();
+    free(s->frame.pixels);
+    delete s;
+}
+
 // One application frame: the drive at `drive_ms`, the clock at `now`.
 void step(Scene *s, uint64_t drive_ms, uint64_t now) {
-    g_now = static_cast<uint32_t>(now);
     gauges::demo_values(drive_ms, &s->store, now, s->diesel);
     s->store.snapshot(s->samples);
     s->in.now_ms = now;
@@ -258,10 +277,10 @@ void step(Scene *s, uint64_t drive_ms, uint64_t now) {
 }
 
 bool emit(Scene *s, FILE *out) {
-    lv_refr_now(NULL);
-    const uint8_t *p = s->display.pixels();
+    s->surface.refresh(NULL);
+    const uint8_t *p = s->frame.pixels;
     for (int y = 0; y < s->height; ++y) {
-        const uint8_t *row = p + static_cast<size_t>(y) * static_cast<size_t>(s->display.stride());
+        const uint8_t *row = p + static_cast<size_t>(y) * s->frame.stride;
         if (fwrite(row, 4, static_cast<size_t>(s->width), out) != static_cast<size_t>(s->width)) {
             return false;
         }
@@ -322,10 +341,10 @@ int stills(Scene *s, const char *dir, uint32_t t) {
             const uint64_t now = t - 30u * 33u + static_cast<uint32_t>(f) * 33u;
             step(s, now, now);
         }
-        lv_refr_now(NULL);
+        s->surface.refresh(NULL);
         char path[512];
         snprintf(path, sizeof(path), "%s/%s.png", dir, s->diesel ? kDpfFile : kFiles[p]);
-        if (!write_png(path, s->display.pixels(), s->width, s->height, s->display.stride())) {
+        if (!write_png(path, s->frame.pixels, s->width, s->height, static_cast<int>(s->frame.stride))) {
             fprintf(stderr, "%s: not written\n", path);
             return 1;
         }
@@ -392,7 +411,6 @@ int main(int argc, char **argv) {
     }
     const int rc =
         frame_mode ? frames(s, page, number) : stills(s, argv[1], static_cast<uint32_t>(number));
-    s->display.shutdown();
-    delete s;
+    scene_delete(s);
     return rc;
 }

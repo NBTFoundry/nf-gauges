@@ -42,7 +42,7 @@ debug_log|Debug log|off|off,on
 --property
 Project|NBTFoundry nf-gauges
 --property
-Licence|MPL-2.0; LVGL MIT; Montserrat OFL-1.1
+Licence|MPL-2.0; LVGL MIT; Montserrat, Noto Sans CJK OFL-1.1
 --text
 Live engine gauges: boost, lambda, ignition timing and per-cylinder corrections, fuel pressure, temperatures.
 --text

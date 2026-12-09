@@ -4,15 +4,21 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "names.hpp"
 #include "nbt/app/log.hpp"
+#include "nbt/ui/text.hpp"
+#include "text.hpp"
 #include "ui.hpp"
 
 namespace gauges {
 
 namespace {
 
-const char *const kNames[Ui::kPageCount] = {"Engine",       "Fuel & air", "Temperatures", "Ignition",
-                                            "Transmission", "More",       "Connection"};
+using nbt::ui::textf;
+
+const TextId kNames[Ui::kPageCount] = {T_PHONE_ENGINE,       T_PHONE_FUEL_AIR, T_PHONE_TEMPERATURES,
+                                       T_PHONE_IGNITION,     T_PHONE_TRANSMISSION, T_PHONE_MORE,
+                                       T_PHONE_CONNECTION};
 
 // The page's own values, always listed (a dash while there is none).
 const int kEngineChannels[] = {kBoost, kBoostTarget, kLambda, kLambdaTarget, kTiming};
@@ -68,27 +74,34 @@ void clip(char *text) {
 }
 
 void connection_lines(nbt::app::Companion &page, const PhoneInput &in) {
-    char line[256];
+    char line[256], value[160];
     const DmeStatus &d = *in.dme;
     if (d.state == DmeStatus::kRunning) {
-        snprintf(line, sizeof(line), "DME: reading, %.0f per second%s",
-                 static_cast<double>(d.rate_hz), d.batched ? ", batched" : "");
+        char rate[16];
+        snprintf(rate, sizeof(rate), "%.0f", static_cast<double>(d.rate_hz));
+        textf(value, sizeof(value), tr(d.batched ? T_DME_RATE_BATCHED : T_DME_RATE), rate);
     } else {
-        snprintf(line, sizeof(line), "DME: %s", dme_state_text(d.state));
+        snprintf(value, sizeof(value), "%s", dme_state_name(d.state));
     }
+    textf(line, sizeof(line), tr(T_PHONE_DME_LINE), value);
+    clip(line);
     page.text(line);
-    snprintf(line, sizeof(line), "Gateway: %s%s", d.gateway[0] ? d.gateway : "none found",
-             dme_path_text(d.path));
+    const char *path = dme_path_name(d.path);
+    snprintf(value, sizeof(value), "%s%s%s", d.gateway[0] ? d.gateway : tr(T_PHONE_NONE_FOUND), path[0] ? ", " : "",
+             path);
+    textf(line, sizeof(line), tr(T_PHONE_GATEWAY), value);
+    clip(line);
     page.text(line);
     if (d.error[0]) {
-        snprintf(line, sizeof(line), "Last problem: %s", d.error);
+        textf(line, sizeof(line), tr(T_PHONE_PROBLEM), d.error);
         clip(line);
         page.text(line);
     }
-    snprintf(line, sizeof(line), "iDrive car data: %s",
-             !in.car_data ? "not granted" : in.car_data_fresh ? "receiving" : "nothing yet");
+    textf(line, sizeof(line), tr(T_PHONE_CAR_DATA_LINE),
+          tr(!in.car_data ? T_CAR_DATA_NOT_GRANTED : in.car_data_fresh ? T_CAR_DATA_RECEIVING : T_PHONE_NOTHING_YET));
+    clip(line);
     page.text(line);
-    snprintf(line, sizeof(line), "Version: %s", in.version);
+    textf(line, sizeof(line), tr(T_PHONE_VERSION), in.version);
     clip(line);
     page.text(line);
 }
@@ -134,7 +147,7 @@ const char *phone_page_name(int page, bool diesel) {
     if (page < 0 || page >= Ui::kPageCount) {
         return "";
     }
-    return page == Ui::kIgnition && diesel ? "DPF" : kNames[page];
+    return tr(page == Ui::kIgnition && diesel ? T_PHONE_DPF : kNames[page]);
 }
 
 int phone_page_by_name(const char *name, bool diesel) {
@@ -155,14 +168,19 @@ void phone_value_line(char *out, size_t size, int channel, const Sample &sample,
     } else {
         format_value(value, sizeof(value), channel, sample.value, ok, units);
     }
+    if (ok && channel_info(channel).quantity == kQState) {
+        snprintf(value, sizeof(value), "%s", state_name(channel, sample.value));
+    }
     const char *unit = ok ? unit_text(channel, units) : "";
-    int n = snprintf(out, size, "%s: %s%s%s", channel_info(channel).label, value, *unit ? " " : "",
-                     unit);
-    if (ok && has_top(channel) && sample.max > sample.value && n > 0 &&
-        static_cast<size_t>(n) < size) {
-        char top[32];
+    char shown[64];
+    snprintf(shown, sizeof(shown), "%s%s%s", value, *unit ? " " : "", unit);
+    if (ok && has_top(channel) && sample.max > sample.value) {
+        char top[32], with_top[96];
         format_value(top, sizeof(top), channel, sample.max, true, units);
-        snprintf(out + n, size - static_cast<size_t>(n), ", top %s", top);
+        textf(with_top, sizeof(with_top), tr(T_PHONE_TOP), shown, top);
+        textf(out, size, tr(T_PHONE_VALUE), channel_name(channel), with_top);
+    } else {
+        textf(out, size, tr(T_PHONE_VALUE), channel_name(channel), shown);
     }
 }
 
@@ -181,13 +199,14 @@ void PhonePage::show(const PhoneInput &in, bool now) {
     char line[160];
     page_.begin();
     page_.title("Gauges");
-    snprintf(line, sizeof(line), "Values from: %s", in.status);
+    textf(line, sizeof(line), tr(T_PHONE_VALUES_FROM), in.status);
+    clip(line);
     page_.text(line);
     const char *names[Ui::kPageCount];
     for (int p = 0; p < Ui::kPageCount; ++p) {
         names[p] = phone_page_name(p, in.diesel);
     }
-    page_.choice("page", "Page on the car", names[in.page], names, Ui::kPageCount);
+    page_.choice("page", tr(T_PHONE_PAGE), names[in.page], names, Ui::kPageCount);
     if (in.page == Ui::kConnection) {
         connection_lines(page_, in);
     } else {
@@ -198,12 +217,13 @@ void PhonePage::show(const PhoneInput &in, bool now) {
         for (int i = 0; i < count; ++i) {
             phone_value_line(line, sizeof(line), channels[i], in.samples[channels[i]], drive_mode,
                              in.units, in.now_ms);
+            clip(line);
             page_.text(line);
         }
         if (!count) {
-            page_.text("No values yet.");
+            page_.text(tr(T_PHONE_NO_VALUES));
         }
-        page_.button("reset", "Reset peaks");
+        page_.button("reset", tr(T_PHONE_RESET));
     }
     (void)page_.publish();
 }

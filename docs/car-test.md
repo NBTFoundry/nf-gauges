@@ -13,7 +13,7 @@ unit's own link? The CONNECTION page shows it.
 
 | # | Do | Look for |
 | --- | --- | --- |
-| A0 | Phone: Library › open `gauges-0.0.9.nbt` | **Project: NBTFoundry nf-gauges**, **Licence: MPL-2.0; LVGL MIT; Montserrat OFL-1.1**, then the text ending with the repository's address |
+| A0 | Phone: Library › open `gauges-0.0.9.nbt` | **Project: NBTFoundry nf-gauges**, **Licence: MPL-2.0; LVGL MIT; Montserrat, Noto Sans CJK OFL-1.1**, then the text ending with the repository's address |
 | A1 | Phone: Car › install Gauges; approve on the car | The review has **no** "Can clear fault codes" line (read-only); the health check passes (about 10 s), "Installed" |
 | A2 | Car: hold the push on **gauges** › settings | 6 settings: Data source, Units, Lambda as, Boost gauge top, Drivetrain, Debug log |
 | A3 | Set **Debug log: on** | Kept when you leave and come back |

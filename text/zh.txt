@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: Chinese (simplified)). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = 发动机
+page_fuel_air = 燃油与进气
+page_temperatures = 温度
+page_ignition = 点火
+page_transmission = 传动
+page_more = 更多
+page_connection = 连接
+page_dpf = DPF
+status_demo = 演示
+status_dme = DME  {1} HZ
+status_car_data = IDRIVE 车辆数据
+status_waiting = 等待车辆数据
+status_no_car_data = 无车辆数据
+status_searching = 搜索中
+status_connecting = 连接中
+
+# The values' names.
+rpm = 转速
+speed = 车速
+boost = 增压
+boost_target = 目标增压
+manifold = 进气歧管
+barometric = 大气压
+lambda = LAMBDA
+lambda_target = 目标 LAMBDA
+timing = 点火提前角
+rail = 油轨压力
+fuel_supply = 供油压力
+oil_pressure = 机油压力
+coolant = 冷却液
+oil = 机油
+intake_air = 进气
+charge_air = 增压空气
+ambient = 环境
+catalyst = 催化器
+throttle = 节气门
+pedal = 油门踏板
+load = 负荷
+air_mass = 空气质量
+short_trim = 短期修正
+long_trim = 长期修正
+battery = 蓄电池
+torque = 扭矩
+front_left = 左前
+front_right = 右前
+rear_left = 左后
+rear_right = 右后
+slip_fl = 左前打滑
+slip_fr = 右前打滑
+slip_rl = 左后打滑
+slip_rr = 右后打滑
+steering = 转向
+lateral = 横向
+longitudinal = 纵向
+front_axle = 前轴
+xdrive_clutch = XDRIVE 离合器
+tyre_fl = 左前胎压
+tyre_fr = 右前胎压
+tyre_rl = 左后胎压
+tyre_rr = 右后胎压
+gear = 挡位
+drive_mode = 驾驶模式
+gearbox_oil = 变速箱油
+fuel_type = 燃油类型
+soot_load = 碳烟负荷
+regeneration = 再生
+pressure_drop = 压差
+filter_inlet = 过滤器入口
+filter_outlet = 过滤器出口
+regen_every = 再生间隔
+since_regen = 距上次再生
+soot_mass = 碳烟质量
+ash = 灰分
+cylinder = {1} 缸
+
+# The particulate filter's regeneration.
+regen_off = 关
+regen_on = 开
+regen_passive = 被动
+regen_active = 主动
+
+# Gauges, tiles, IGNITION.
+peak = 峰值 {1}
+max = 最大 {1}
+corrections = 修正
+corrections_note = 各缸修正值来自定义文件：见 README。
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = 扭矩与功率
+power = 功率
+power_unit = 马力
+rpm_axis = x1000 转/分
+dyno_at = {1} @ {2}
+dyno_max = 最大 {1}  {2}
+dyno_empty = 曲线随发动机运转逐渐生成。
+drive = 驱动
+front = 前
+rear = 后
+rear_wheel_drive = 后轮驱动
+set_drivetrain = 请在设置中选择
+clutch = 离合器  {1}
+left = 左
+right = 右
+slip = 打滑 {1}
+tyre = 胎压 {1}
+transmission_note = 轮速（DSC）、扭矩分配（分动箱）和变速箱数据来自定义文件，见 README。
+
+# CONNECTION: where the values come from.
+info_source = 来源
+info_dme = DME
+info_gateway = 网关
+info_tester = 诊断地址 {1}
+info_index = DME 索引
+info_standard = 标准数值
+info_obd = （OBD 模式 01）
+info_definitions = 定义文件
+info_values = {1} 个数值，{2} 个有响应
+info_refused = ，{1} 个被拒绝
+info_requests = 请求
+info_answered = {1}，已应答 {2}
+info_timed_out = ，超时 {1}
+info_connections = 连接次数
+info_problem = 最近问题
+info_none = 无
+info_searched = 已搜索
+info_car_data = IDRIVE 车辆数据
+info_version = 版本
+source_auto = 自动（先 DME，后 iDrive 车辆数据）
+source_dme = 仅 DME
+source_car_data = 仅 iDrive 车辆数据
+source_demo = 演示
+dme_off = 关闭
+dme_searching = 正在搜索网关
+dme_connecting = 正在连接
+dme_identifying = 正在询问 DME
+dme_reading = 读取中
+dme_waiting = 等待重试
+dme_rate = 读取中，每秒 {1} 次
+dme_rate_batched = 读取中，每秒 {1} 次，批量
+path_gateway = 车辆网关
+path_most = MOST 总线
+car_data_not_granted = 未授权
+car_data_receiving = 接收中
+car_data_nothing = 已授权，尚无数据
+hint = 旋转：翻页    按下：重置峰值    BACK：关闭
+peaks_reset = 峰值已重置
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = 发动机
+phone_fuel_air = 燃油与进气
+phone_temperatures = 温度
+phone_ignition = 点火
+phone_transmission = 传动
+phone_more = 更多
+phone_connection = 连接
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = 数据来源：{1}
+phone_demo = 演示
+phone_dme = DME {1} Hz
+phone_car_data = iDrive 车辆数据
+phone_searching = 搜索中
+phone_connecting = 连接中
+phone_page = 车上显示的页面
+phone_no_values = 尚无数值。
+phone_reset = 重置峰值
+phone_value = {1}：{2}
+phone_top = {1}，最高 {2}
+phone_dme_line = DME：{1}
+phone_gateway = 网关：{1}
+phone_none_found = 未找到
+phone_problem = 最近问题：{1}
+phone_car_data_line = iDrive 车辆数据：{1}
+phone_nothing_yet = 尚无
+phone_version = 版本：{1}

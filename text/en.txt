@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts in NBT Manager's seven languages: one `key = text` per line,
+# the same keys in every file (this one: English). `make text` turns them into
+# src/text.hpp and src/text.cpp (the SDK's tools/ui_text.py) and the Chinese
+# and Japanese characters into src/fonts (tools/make_ui_fonts.py); `make test`
+# fails while either is stale. The car's screen is in capitals, as a dial's
+# lettering; the phone's page in sentence case. Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = ENGINE
+page_fuel_air = FUEL & AIR
+page_temperatures = TEMPERATURES
+page_ignition = IGNITION
+page_transmission = TRANSMISSION
+page_more = MORE
+page_connection = CONNECTION
+page_dpf = DPF
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = IDRIVE CAR DATA
+status_waiting = WAITING FOR CAR DATA
+status_no_car_data = NO CAR DATA
+status_searching = SEARCHING
+status_connecting = CONNECTING
+
+# The values' names.
+rpm = RPM
+speed = SPEED
+boost = BOOST
+boost_target = BOOST TARGET
+manifold = MANIFOLD
+barometric = BAROMETRIC
+lambda = LAMBDA
+lambda_target = LAMBDA TARGET
+timing = TIMING
+rail = RAIL PRESSURE
+fuel_supply = FUEL SUPPLY
+oil_pressure = OIL PRESSURE
+coolant = COOLANT
+oil = OIL
+intake_air = INTAKE AIR
+charge_air = CHARGE AIR
+ambient = AMBIENT
+catalyst = CATALYST
+throttle = THROTTLE
+pedal = PEDAL
+load = LOAD
+air_mass = AIR MASS
+short_trim = SHORT TRIM
+long_trim = LONG TRIM
+battery = BATTERY
+torque = TORQUE
+front_left = FRONT LEFT
+front_right = FRONT RIGHT
+rear_left = REAR LEFT
+rear_right = REAR RIGHT
+slip_fl = SLIP FL
+slip_fr = SLIP FR
+slip_rl = SLIP RL
+slip_rr = SLIP RR
+steering = STEERING
+lateral = LATERAL
+longitudinal = LONGITUDINAL
+front_axle = FRONT AXLE
+xdrive_clutch = XDRIVE CLUTCH
+tyre_fl = TYRE FL
+tyre_fr = TYRE FR
+tyre_rl = TYRE RL
+tyre_rr = TYRE RR
+gear = GEAR
+drive_mode = DRIVE MODE
+gearbox_oil = GEARBOX OIL
+fuel_type = FUEL TYPE
+soot_load = SOOT LOAD
+regeneration = REGENERATION
+pressure_drop = PRESSURE DROP
+filter_inlet = FILTER INLET
+filter_outlet = FILTER OUTLET
+regen_every = REGEN EVERY
+since_regen = SINCE REGEN
+soot_mass = SOOT MASS
+ash = ASH
+cylinder = CYL {1}
+
+# The particulate filter's regeneration.
+regen_off = OFF
+regen_on = ON
+regen_passive = PASSIVE
+regen_active = ACTIVE
+
+# Gauges, tiles, IGNITION.
+peak = PEAK {1}
+max = MAX {1}
+corrections = CORRECTIONS
+corrections_note = Per-cylinder corrections come from a definition file: see the README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = TORQUE & POWER
+power = POWER
+power_unit = hp
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = MAX {1}  {2}
+dyno_empty = The curves fill as the engine runs.
+drive = DRIVE
+front = FRONT
+rear = REAR
+rear_wheel_drive = REAR-WHEEL DRIVE
+set_drivetrain = SET IT IN SETTINGS
+clutch = CLUTCH  {1}
+left = L
+right = R
+slip = SLIP {1}
+tyre = TYRE {1}
+transmission_note = Wheel speeds (DSC), the split (transfer case) and the gearbox: from a definition file, see the README.
+
+# CONNECTION: where the values come from.
+info_source = SOURCE
+info_dme = DME
+info_gateway = GATEWAY
+info_tester = tester {1}
+info_index = DME INDEX
+info_standard = STANDARD VALUES
+info_obd = (OBD mode 01)
+info_definitions = DEFINITION FILE
+info_values = {1} values, {2} answering
+info_refused = , {1} refused
+info_requests = REQUESTS
+info_answered = {1}, {2} answered
+info_timed_out = , {1} timed out
+info_connections = CONNECTIONS
+info_problem = LAST PROBLEM
+info_none = none
+info_searched = SEARCHED
+info_car_data = IDRIVE CAR DATA
+info_version = VERSION
+source_auto = automatic (DME, then iDrive car data)
+source_dme = DME only
+source_car_data = iDrive car data only
+source_demo = demo
+dme_off = off
+dme_searching = searching for the gateway
+dme_connecting = connecting
+dme_identifying = asking the DME
+dme_reading = reading
+dme_waiting = waiting to retry
+dme_rate = reading, {1} per second
+dme_rate_batched = reading, {1} per second, batched
+path_gateway = the car's gateway
+path_most = the MOST link
+car_data_not_granted = not granted
+car_data_receiving = receiving
+car_data_nothing = granted, nothing yet
+hint = TURN: PAGE    PUSH: RESET PEAKS    BACK: CLOSE
+peaks_reset = Peaks reset
+
+#@ max 24
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Engine
+phone_fuel_air = Fuel & air
+phone_temperatures = Temperatures
+phone_ignition = Ignition
+phone_transmission = Transmission
+phone_more = More
+phone_connection = Connection
+phone_dpf = DPF
+
+#@ max 120
+# The phone's texts: 120 bytes each.
+phone_values_from = Values from: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = iDrive car data
+phone_searching = Searching
+phone_connecting = Connecting
+phone_page = Page on the car
+phone_no_values = No values yet.
+phone_reset = Reset peaks
+phone_value = {1}: {2}
+phone_top = {1}, top {2}
+phone_dme_line = DME: {1}
+phone_gateway = Gateway: {1}
+phone_none_found = none found
+phone_problem = Last problem: {1}
+phone_car_data_line = iDrive car data: {1}
+phone_nothing_yet = nothing yet
+phone_version = Version: {1}
