@@ -113,6 +113,7 @@ left = 左
 right = 右
 slip = 打滑 {1}
 tyre = 胎压 {1}
+no_wheel_speeds = 无轮速数据
 transmission_note = 轮速（DSC）、扭矩分配（分动箱）和变速箱数据来自定义文件，见 README。
 
 # CONNECTION: where the values come from.

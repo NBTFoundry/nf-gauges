@@ -113,6 +113,7 @@ left = S
 right = D
 slip = SLITT. {1}
 tyre = GOMMA {1}
+no_wheel_speeds = NESSUNA VELOCITÀ RUOTE
 transmission_note = Velocità ruote (DSC), ripartizione e cambio: da un file di definizioni, vedi il README.
 
 # CONNECTION: where the values come from.

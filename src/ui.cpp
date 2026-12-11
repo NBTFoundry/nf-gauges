@@ -113,6 +113,11 @@ struct TransmissionView {
     lv_obj_t *car;
     int car_x, car_y; // the car's image on the page
     WheelView wheels[4]; // FL, FR, RL, RR
+    // Without the wheels' numbers (no definition file reads the DSC): the
+    // car's speed beside it, and across from it that the wheels' are missing.
+    WheelView speed_view;
+    lv_obj_t *no_wheels;
+    int wheels_known; // drawn with the wheels' numbers (1) or without (0); -1 not yet
     lv_obj_t *gearbox, *transfer, *rear_shaft, *rear_axle, *rear_diff, *front_shaft, *front_axle,
         *front_diff;
     lv_point_precise_t tm_points[4][2]; // lines' ends (LVGL keeps the pointers)
@@ -1124,6 +1129,14 @@ void build_transmission(lv_obj_t *page) {
         const int x = wv.right ? g.width / 2 + car_half + gap : g.width / 2 - car_half - gap - block_w;
         build_wheel_block(wv, page, x, i < 2 ? yf : yr, block_w, channel_name(kWheelFL + i));
     }
+    const int ym = (yf + yr) / 2;
+    t.speed_view.right = true;
+    build_wheel_block(t.speed_view, page, g.width / 2 + car_half + gap, ym, block_w, channel_name(kSpeed));
+    t.no_wheels = paragraph(page, g.fonts.tiny, g.c.secondary, tr(T_NO_WHEEL_SPEEDS), block_w);
+    lv_obj_set_style_text_align(t.no_wheels, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_style_text_letter_space(t.no_wheels, 2, 0);
+    lv_obj_set_pos(t.no_wheels, g.width / 2 - car_half - gap - block_w, ym - g.height * 12 / 100);
+    t.wheels_known = -1;
     build_dyno(page, g.pad, panel_w);
     build_gear_panel(page, g.width - g.pad - panel_w, panel_w);
     t.drivetrain = kDriveAuto;
@@ -1133,6 +1146,39 @@ void build_transmission(lv_obj_t *page) {
 uint32_t slip_colour(float slip) {
     const float a = fabsf(slip);
     return a >= channel_info(kSlipFL).danger ? kDanger : a >= channel_info(kSlipFL).warn ? kWarn : 0;
+}
+
+// The wheels' numbers once any wheel's speed or tyre pressure was seen;
+// until then, rather than four empty wheels, the car's own speed and that
+// the wheels' speeds are missing.
+void show_wheel_numbers(const UiInput &in) {
+    TransmissionView &t = g.tm;
+    bool known = false;
+    for (int i = 0; i < 4; ++i) {
+        known = known || in.samples[kWheelFL + i].valid || in.samples[kTyreFL + i].valid;
+    }
+    if (t.wheels_known != (known ? 1 : 0)) {
+        t.wheels_known = known ? 1 : 0;
+        for (int i = 0; i < 4; ++i) {
+            lv_obj_set_hidden(t.wheels[i].block, !known);
+        }
+        lv_obj_set_hidden(t.speed_view.block, known);
+        lv_obj_set_hidden(t.no_wheels, known);
+    }
+    if (known) {
+        return;
+    }
+    WheelView &sv = t.speed_view;
+    const Sample &sp = in.samples[kSpeed];
+    char text[32];
+    format_value(text, sizeof(text), kSpeed, sp.value, fresh(sp, in.now_ms), g.units);
+    const bool moved = strcmp(text, sv.speed_text) != 0 || strcmp(sv.unit_text, unit_text(kSpeed, g.units)) != 0;
+    set_text(sv.speed, sv.speed_text, sizeof(sv.speed_text), text);
+    set_text(sv.unit, sv.unit_text, sizeof(sv.unit_text), unit_text(kSpeed, g.units));
+    if (moved) {
+        const int lift = lv_obj_get_height(sv.speed) / 8;
+        lv_obj_align_to(sv.unit, sv.speed, LV_ALIGN_OUT_RIGHT_BOTTOM, lift, -lift);
+    }
 }
 
 void update_wheels(const UiInput &in) {
@@ -1152,6 +1198,7 @@ void update_wheels(const UiInput &in) {
         t.steer_shown = 0;
     }
     const int angle = static_cast<int>(roundf(clampf(-t.steer_shown / 10.0f, -35.0f, 35.0f) * 10.0f));
+    show_wheel_numbers(in);
     for (int i = 0; i < 4; ++i) {
         WheelView &wv = t.wheels[i];
         if (i < 2 && abs(angle - wv.angle) >= 5) {

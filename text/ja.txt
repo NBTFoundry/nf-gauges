@@ -113,6 +113,7 @@ left = 左
 right = 右
 slip = スリップ {1}
 tyre = タイヤ {1}
+no_wheel_speeds = 車輪速なし
 transmission_note = 車輪速（DSC）、配分（トランスファー）、変速機は定義ファイルから。README を参照。
 
 # CONNECTION: where the values come from.

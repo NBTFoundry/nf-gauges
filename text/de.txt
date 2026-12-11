@@ -113,6 +113,7 @@ left = L
 right = R
 slip = SCHLUPF {1}
 tyre = REIFEN {1}
+no_wheel_speeds = KEINE RADDREHZAHLEN
 transmission_note = Raddrehzahlen (DSC), Verteilung (Verteilergetriebe) und Getriebe: aus einer Definitionsdatei, siehe README.
 
 # CONNECTION: where the values come from.

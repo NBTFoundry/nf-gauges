@@ -113,6 +113,7 @@ left = G
 right = D
 slip = PATIN. {1}
 tyre = PNEU {1}
+no_wheel_speeds = PAS DE VITESSE DES ROUES
 transmission_note = Roues (DSC), répartition (boîte de transfert) et boîte : d'un fichier de définitions, voir le README.
 
 # CONNECTION: where the values come from.

@@ -6,7 +6,7 @@
 namespace gauges {
 namespace {
 
-const char* const kRows[162 * 7] = {
+const char* const kRows[163 * 7] = {
     "ENGINE", "MOTEUR", "MOTOR", "MOTORE", "MOTOR", "\345\217\221\345\212\250\346\234\272", "\343\202\250\343\203\263\343\202\270\343\203\263",  // page_engine
     "FUEL & AIR", "CARBURANT & AIR", "KRAFTSTOFF & LUFT", "CARBURANTE & ARIA", "COMBUSTIBLE Y AIRE", "\347\207\203\346\262\271\344\270\216\350\277\233\346\260\224", "\347\207\203\346\226\231\343\201\250\345\220\270\346\260\227",  // page_fuel_air
     "TEMPERATURES", "TEMP\303\211RATURES", "TEMPERATUREN", "TEMPERATURE", "TEMPERATURAS", "\346\270\251\345\272\246", "\346\270\251\345\272\246",  // page_temperatures
@@ -104,6 +104,7 @@ const char* const kRows[162 * 7] = {
     "R", "D", "R", "D", "D", "\345\217\263", "\345\217\263",  // right
     "SLIP {1}", "PATIN. {1}", "SCHLUPF {1}", "SLITT. {1}", "DESLIZ. {1}", "\346\211\223\346\273\221 {1}", "\343\202\271\343\203\252\343\203\203\343\203\227 {1}",  // slip
     "TYRE {1}", "PNEU {1}", "REIFEN {1}", "GOMMA {1}", "NEUM. {1}", "\350\203\216\345\216\213 {1}", "\343\202\277\343\202\244\343\203\244 {1}",  // tyre
+    "NO WHEEL SPEEDS", "PAS DE VITESSE DES ROUES", "KEINE RADDREHZAHLEN", "NESSUNA VELOCIT\303\200 RUOTE", "SIN VELOCIDAD DE RUEDAS", "\346\227\240\350\275\256\351\200\237\346\225\260\346\215\256", "\350\273\212\350\274\252\351\200\237\343\201\252\343\201\227",  // no_wheel_speeds
     "Wheel speeds (DSC), the split (transfer case) and the gearbox: from a definition file, see the README.", "Roues (DSC), r\303\251partition (bo\303\256te de transfert) et bo\303\256te : d'un fichier de d\303\251finitions, voir le README.", "Raddrehzahlen (DSC), Verteilung (Verteilergetriebe) und Getriebe: aus einer Definitionsdatei, siehe README.", "Velocit\303\240 ruote (DSC), ripartizione e cambio: da un file di definizioni, vedi il README.", "Ruedas (DSC), reparto (caja de transferencia) y cambio: de un archivo de definiciones, ver el README.", "\350\275\256\351\200\237\357\274\210DSC\357\274\211\343\200\201\346\211\255\347\237\251\345\210\206\351\205\215\357\274\210\345\210\206\345\212\250\347\256\261\357\274\211\345\222\214\345\217\230\351\200\237\347\256\261\346\225\260\346\215\256\346\235\245\350\207\252\345\256\232\344\271\211\346\226\207\344\273\266\357\274\214\350\247\201 README\343\200\202", "\350\273\212\350\274\252\351\200\237\357\274\210DSC\357\274\211\343\200\201\351\205\215\345\210\206\357\274\210\343\203\210\343\203\251\343\203\263\343\202\271\343\203\225\343\202\241\343\203\274\357\274\211\343\200\201\345\244\211\351\200\237\346\251\237\343\201\257\345\256\232\347\276\251\343\203\225\343\202\241\343\202\244\343\203\253\343\201\213\343\202\211\343\200\202README \343\202\222\345\217\202\347\205\247\343\200\202",  // transmission_note
     "SOURCE", "SOURCE", "QUELLE", "FONTE", "FUENTE", "\346\235\245\346\272\220", "\343\202\275\343\203\274\343\202\271",  // info_source
     "DME", "DME", "DME", "DME", "DME", "DME", "DME",  // info_dme
@@ -173,6 +174,6 @@ const char* const kRows[162 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 162u};
+const ::nbt::ui::Catalog kTexts = {kRows, 163u};
 
 }  // namespace gauges

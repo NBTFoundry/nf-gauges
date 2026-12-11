@@ -113,6 +113,7 @@ left = L
 right = R
 slip = SLIP {1}
 tyre = TYRE {1}
+no_wheel_speeds = NO WHEEL SPEEDS
 transmission_note = Wheel speeds (DSC), the split (transfer case) and the gearbox: from a definition file, see the README.
 
 # CONNECTION: where the values come from.

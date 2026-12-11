@@ -113,6 +113,7 @@ left = I
 right = D
 slip = DESLIZ. {1}
 tyre = NEUM. {1}
+no_wheel_speeds = SIN VELOCIDAD DE RUEDAS
 transmission_note = Ruedas (DSC), reparto (caja de transferencia) y cambio: de un archivo de definiciones, ver el README.
 
 # CONNECTION: where the values come from.
