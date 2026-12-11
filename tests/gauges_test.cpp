@@ -10,6 +10,7 @@
 #include "car_art.hpp"
 #include "channels.hpp"
 #include "defs.hpp"
+#include "dyno.hpp"
 #include "hsfz.hpp"
 #include "hsfz_link.hpp"
 #include "obd.hpp"
@@ -449,6 +450,93 @@ void test_transmission() {
     delete[] img;
 }
 
+// A tuned B58 at full load (the owner's X3 M40i): 645 Nm to 4600 rpm, then
+// 422 PS to the limiter.
+float b58_torque(float rpm) {
+    return rpm <= 4600.0f ? 645.0f : 422.0f * 7023.5f / rpm;
+}
+
+// A third-gear pull, 3000 to 6500 rpm in 3.5 s, rpm read every 40 ms; the
+// torque every `torque_every` ms, held as the DME holds a value read in turn.
+DynoPeaks pull(Dyno *dyno, uint64_t torque_every, uint32_t torque_hold) {
+    Store store;
+    dyno->reset();
+    for (uint64_t ms = 0; ms <= 3500; ms += 40) {
+        const uint64_t now = 100000 + ms;
+        const float rpm = 3000.0f + static_cast<float>(ms);
+        store.set(kRpm, rpm, kDme, now);
+        if (ms % torque_every == 0) {
+            store.set(kTorque, b58_torque(rpm), kDme, now, torque_hold);
+        }
+        dyno->record(store.get(kRpm), store.get(kTorque), now);
+    }
+    return dyno->peaks(false);
+}
+
+void test_dyno() {
+    // Nm x rpm / 7023.5 (PS), / 7120.9 (mechanical hp).
+    CHECK_NEAR(engine_power(1000.0f, 7023.5f, false), 1000.0f, 0.5f);
+    CHECK_NEAR(engine_power(1000.0f, 7120.9f, true), 1000.0f, 0.5f);
+    // The report: 645 Nm read at the pull's start, still current at 5880 rpm.
+    CHECK_NEAR(engine_power(645.0f, 5880.0f, false), 540.0f, 0.5f);
+    // The torque is read every cycle, as the rpm.
+    CHECK(channel_info(kTorque).fast);
+    // Both every cycle: the curve is the engine's, the peaks its own.
+    Dyno dyno;
+    DynoPeaks p = pull(&dyno, 40, Store::kStaleMs);
+    CHECK_NEAR(p.torque, 645.0f, 0.5f);
+    CHECK(p.torque_rpm >= 3000 && p.torque_rpm <= 4600);
+    CHECK_NEAR(p.power, 422.0f, 2.0f);
+    CHECK(p.power_rpm >= 4500);
+    CHECK_NEAR(dyno.torque((6000 - kDynoFrom) / kDynoStep), b58_torque(6000), 1.0f);
+    // The torque read in turn (every 1.6 s, held 7 s): never paired with the
+    // rpm reached since, so never 645 Nm at 5900 rpm (542 PS, the report's
+    // 540 hp); what was not read together is not drawn.
+    p = pull(&dyno, 1600, 7000);
+    CHECK(p.power < 423.0f);
+    CHECK(dyno.torque((5900 - kDynoFrom) / kDynoStep) < 0);
+    // Now: the torque with the rpm read with it, not a later one.
+    Store store;
+    store.set(kRpm, 4500, kDme, 1000);
+    store.set(kTorque, 645, kDme, 1000, 7000);
+    float nm = 0, rpm = 0;
+    CHECK(engine_now(store.get(kRpm), store.get(kTorque), 1000, &nm, &rpm) && nm == 645 && rpm == 4500);
+    store.set(kRpm, 5880, kDme, 2400);
+    CHECK(!engine_now(store.get(kRpm), store.get(kTorque), 2400, &nm, &rpm));
+    // Read together a cycle apart (two sources): still a pair.
+    store.set(kTorque, 500, kCarData, 2500);
+    store.set(kTorque, 520, kDme, 2600);
+    store.set(kRpm, 5900, kDme, 2400 + kDynoPairMs);
+    CHECK(engine_now(store.get(kRpm), store.get(kTorque), 2700, &nm, &rpm) && nm == 520);
+    // A step in the torque (a shift) is not joined; the peak power is the
+    // highest of each speed's torque times that speed.
+    dyno.reset();
+    Sample r = store.get(kRpm), q = store.get(kTorque);
+    r.at_ms = q.at_ms = 10000;
+    r.value = 3000;
+    q.value = 600;
+    CHECK(!dyno.record(r, q, 10000));
+    r.at_ms = q.at_ms = 10040;
+    r.value = 3200;
+    CHECK(dyno.record(r, q, 10040)); // 3000-3200 at 600 Nm
+    r.at_ms = q.at_ms = 10080;
+    r.value = 6000;
+    q.value = 300;
+    CHECK(!dyno.record(r, q, 10080)); // halved: not joined
+    r.at_ms = q.at_ms = 10120;
+    r.value = 6100;
+    CHECK(dyno.record(r, q, 10120)); // 6000-6100 at 300 Nm
+    CHECK(dyno.torque((5000 - kDynoFrom) / kDynoStep) < 0);
+    p = dyno.peaks(false);
+    CHECK(p.torque == 600 && p.torque_rpm == 3000);
+    CHECK_NEAR(p.power, engine_power(600, 3200, false), 0.01f);
+    CHECK(p.power_rpm == 3200);
+    // The same reading again adds nothing; reset forgets.
+    CHECK(!dyno.record(r, q, 10140));
+    dyno.reset();
+    CHECK(dyno.peaks(false).torque_rpm == 0 && dyno.torque(0) < 0);
+}
+
 void test_channel_table() {
     for (int c = 0; c < kCustom1; ++c) {
         const ChannelInfo &info = channel_info(c);
@@ -562,6 +650,7 @@ int main() {
     test_wheels();
     test_plot();
     test_transmission();
+    test_dyno();
     test_phone_page();
     if (g_failures) {
         fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);

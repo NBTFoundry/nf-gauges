@@ -39,7 +39,7 @@ stamp = $(OBJ_DIR)/$(1).stamp
 # Chinese and Japanese characters and of the large figures (generated, C).
 # The UI kit, its fonts and LVGL come from the SDK (NBT_SDK_UI_*). ---
 CORE_SRC := src/channels.cpp src/units.cpp src/obd.cpp src/hsfz.cpp src/hsfz_link.cpp src/defs.cpp \
-	src/sources.cpp src/dme.cpp src/car_art.cpp src/plot.cpp src/phone_page.cpp src/names.cpp src/text.cpp
+	src/sources.cpp src/dme.cpp src/dyno.cpp src/car_art.cpp src/plot.cpp src/phone_page.cpp src/names.cpp src/text.cpp
 SCREEN_SRC := src/ui.cpp
 APP_SRC := $(CORE_SRC) $(SCREEN_SRC) src/main.cpp
 FONT_SRC := $(sort $(wildcard src/fonts/*.c))

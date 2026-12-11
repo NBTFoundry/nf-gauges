@@ -36,7 +36,8 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"trim_short", "SHORT TRIM", kQPercent, -25, 25, NONE, NONE, 0, false},
     {"trim_long", "LONG TRIM", kQPercent, -25, 25, NONE, NONE, 0, false},
     {"voltage", "BATTERY", kQVoltage, 10, 16, NONE, NONE, 10, false},
-    {"torque", "TORQUE", kQTorque, 0, 600, NONE, NONE, 0, false},
+    // Fast: the power is the torque times the rpm read with it (dyno.hpp).
+    {"torque", "TORQUE", kQTorque, 0, 600, NONE, NONE, 0, true},
     {"wheel_fl", "FRONT LEFT", kQSpeed, 0, 260, NONE, NONE, 0, true},
     {"wheel_fr", "FRONT RIGHT", kQSpeed, 0, 260, NONE, NONE, 0, true},
     {"wheel_rl", "REAR LEFT", kQSpeed, 0, 260, NONE, NONE, 0, true},

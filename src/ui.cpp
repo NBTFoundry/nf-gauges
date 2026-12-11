@@ -13,6 +13,7 @@
 #include "nbt/ui/fonts.hpp"
 #include "nbt/ui/text.hpp"
 #include "nbt/ui/theme.hpp"
+#include "dyno.hpp"
 #include "plot.hpp"
 #include "text.hpp"
 
@@ -101,11 +102,10 @@ struct WheelView {
     char speed_text[16], unit_text[12], slip_text[48], pressure_text[48];
 };
 
-// Torque and power against engine speed: 1000 to 7500 rpm, every 100.
+// Torque and power against engine speed: 1000 to 7500 rpm (dyno.hpp).
 // Recorded every 100 rpm; drawn every 200, each point with its neighbours: a line of
 // longer strokes, as a dyno sheet smooths its own.
-enum { kDynoFrom = 1000, kDynoStep = 100, kDynoBins = 65, kDynoShown = (kDynoBins + 1) / 2 };
-const uint64_t kDynoGapMs = 500; // two samples further apart are not joined
+enum { kDynoShown = (kDynoBins + 1) / 2 };
 
 struct TransmissionView {
     CarGeometry geo;
@@ -131,10 +131,7 @@ struct TransmissionView {
     float line_width;
     lv_obj_t *cursor, *torque_dot, *power_dot, *now_text, *peak_text;
     int chart_x, chart_y, chart_w, chart_h;
-    float torque_max[kDynoBins]; // Nm, -1 for none yet
-    float last_rpm, last_torque; // the sample before, to read the torque between two
-    uint64_t last_ms;
-    bool has_last;
+    Dyno dyno;
     float torque_top, power_top; // the axes' tops, display units
     bool dyno_dirty;
     char now_buf[64], peak_buf[128];
@@ -1040,11 +1037,8 @@ void build_dyno(lv_obj_t *page, int x, int w) {
     t.peak_text = label(page, g.fonts.tiny, g.c.dim, "");
     fit(t.peak_text, w + g.pad, LV_TEXT_ALIGN_LEFT);
     lv_obj_set_pos(t.peak_text, x, content - g.pad - g.height * 4 / 100);
-    for (int i = 0; i < kDynoBins; ++i) {
-        t.torque_max[i] = -1.0f;
-    }
+    t.dyno.reset();
     t.torque_top = t.power_top = 0;
-    t.has_last = false;
     t.dyno_dirty = true;
     t.now_buf[0] = t.peak_buf[0] = '\0';
 }
@@ -1351,10 +1345,15 @@ float torque_shown(float nm) {
 }
 
 // Horsepower, as dyno sheets and drivers count it: metric (PS) with metric
-// units, mechanical with imperial ones.
+// units, mechanical with imperial ones (dyno.hpp).
 float power_shown(float nm, float rpm) {
-    const float kw = nm * rpm / 9549.3f;
-    return kw * (g.units.imperial ? 1.341022f : 1.359622f);
+    return engine_power(nm, rpm, g.units.imperial);
+}
+
+// Its unit: the language's name of metric horsepower ("hp" in English, as
+// BMW's own figures), plain "hp" with imperial units (mechanical).
+const char *power_unit() {
+    return g.units.imperial ? "hp" : tr(T_POWER_UNIT);
 }
 
 float nice_top(float v, float step, float least) {
@@ -1362,48 +1361,18 @@ float nice_top(float v, float step, float least) {
     return top < least ? least : top;
 }
 
-// Every frame, whatever the page: the most torque seen at each engine speed.
-// The curves' points are at the hundreds of rpm: the torque there is read
-// between two successive samples, so a pull draws a smooth line wherever the
-// samples fall, and no speed is skipped when the engine revs fast.
+// Every frame, whatever the page: the most torque seen at each engine speed,
+// from torque and rpm read together (dyno.hpp).
 void dyno_record(const UiInput &in) {
     TransmissionView &t = g.tm;
-    const Sample &rpm = in.samples[kRpm];
-    const Sample &tq = in.samples[kTorque];
-    if (!fresh(rpm, in.now_ms) || !fresh(tq, in.now_ms) || tq.value <= 0) {
-        t.has_last = false;
-        return;
-    }
-    // Not across a gap, nor across a step in the torque (the pedal going down
-    // or up, a shift): what lies between the two was never delivered.
-    const float r0 = t.last_rpm, q0 = t.last_torque;
-    const bool joined = t.has_last && in.now_ms - t.last_ms <= kDynoGapMs &&
-                        (q0 < tq.value ? q0 >= 0.6f * tq.value : tq.value >= 0.6f * q0);
-    t.last_rpm = rpm.value;
-    t.last_torque = tq.value;
-    t.last_ms = in.now_ms;
-    t.has_last = true;
-    if (!joined || r0 == rpm.value) {
-        return;
-    }
-    const float lo = r0 < rpm.value ? r0 : rpm.value, hi = r0 < rpm.value ? rpm.value : r0;
-    int bin = static_cast<int>(ceilf((lo - kDynoFrom) / kDynoStep));
-    const int last = static_cast<int>(floorf((hi - kDynoFrom) / kDynoStep));
-    for (bin = bin < 0 ? 0 : bin; bin <= last && bin < kDynoBins; ++bin) {
-        const float at = static_cast<float>(kDynoFrom + bin * kDynoStep);
-        const float value = q0 + (tq.value - q0) * (at - r0) / (rpm.value - r0);
-        if (value > t.torque_max[bin]) {
-            t.torque_max[bin] = value;
-            t.dyno_dirty = true;
-        }
+    if (t.dyno.record(in.samples[kRpm], in.samples[kTorque], in.now_ms)) {
+        t.dyno_dirty = true;
     }
 }
 
 void dyno_reset() {
     TransmissionView &t = g.tm;
-    for (int i = 0; i < kDynoBins; ++i) {
-        t.torque_max[i] = -1.0f;
-    }
+    t.dyno.reset();
     t.dyno_dirty = true;
 }
 
@@ -1412,23 +1381,8 @@ void update_dyno(const UiInput &in) {
     char text[128];
     if (t.dyno_dirty) {
         t.dyno_dirty = false;
-        float tmax = 0, pmax = 0;
-        int tbin = -1, pbin = -1;
-        for (int i = 0; i < kDynoBins; ++i) {
-            if (t.torque_max[i] < 0) {
-                continue;
-            }
-            const float rpm = static_cast<float>(kDynoFrom + i * kDynoStep);
-            const float tv = torque_shown(t.torque_max[i]), pv = power_shown(t.torque_max[i], rpm);
-            if (tv > tmax) {
-                tmax = tv;
-                tbin = i;
-            }
-            if (pv > pmax) {
-                pmax = pv;
-                pbin = i;
-            }
-        }
+        const DynoPeaks peaks = t.dyno.peaks(g.units.imperial);
+        const float tmax = torque_shown(peaks.torque), pmax = peaks.power;
         const float ttop = nice_top(tmax, 100.0f, 200.0f), ptop = nice_top(pmax, 50.0f, 100.0f);
         if (ttop != t.torque_top || ptop != t.power_top) {
             t.torque_top = ttop;
@@ -1441,7 +1395,7 @@ void update_dyno(const UiInput &in) {
             }
             snprintf(text, sizeof(text), "%s  %s", channel_name(kTorque), unit_text(kTorque, g.units));
             lv_label_set_text(t.torque_legend, text);
-            snprintf(text, sizeof(text), "%s  %s", tr(T_POWER), tr(T_POWER_UNIT));
+            snprintf(text, sizeof(text), "%s  %s", tr(T_POWER), power_unit());
             lv_label_set_text(t.power_legend, text);
         }
         // The points, in the image's pixels: every 200 rpm, each with what its
@@ -1451,12 +1405,12 @@ void update_dyno(const UiInput &in) {
         const float span = static_cast<float>(t.chart_h - 1), room = static_cast<float>(t.plot_room);
         for (int k = 0; k < kDynoShown; ++k) {
             const int i = 2 * k;
-            const float rpm = static_cast<float>(kDynoFrom + i * kDynoStep);
-            have[k] = t.torque_max[i] >= 0;
-            float sum = 2 * t.torque_max[i], weight = 2;
+            const float rpm = static_cast<float>(Dyno::bin_rpm(i));
+            have[k] = t.dyno.torque(i) >= 0;
+            float sum = 2 * t.dyno.torque(i), weight = 2;
             for (int j = i - 1; have[k] && j <= i + 1; j += 2) {
-                if (j >= 0 && j < kDynoBins && t.torque_max[j] >= 0) {
-                    sum += t.torque_max[j];
+                if (t.dyno.torque(j) >= 0) {
+                    sum += t.dyno.torque(j);
                     weight += 1;
                 }
             }
@@ -1487,13 +1441,13 @@ void update_dyno(const UiInput &in) {
             }
             lv_obj_invalidate(t.plot);
         }
-        if (tbin >= 0) {
+        if (peaks.torque_rpm) {
             char value[24], rpm[16], torque_at[48], power_at[48];
             snprintf(value, sizeof(value), "%.0f %s", static_cast<double>(tmax), unit_text(kTorque, g.units));
-            snprintf(rpm, sizeof(rpm), "%d", kDynoFrom + tbin * kDynoStep);
+            snprintf(rpm, sizeof(rpm), "%d", peaks.torque_rpm);
             textf(torque_at, sizeof(torque_at), tr(T_DYNO_AT), value, rpm);
-            snprintf(value, sizeof(value), "%.0f %s", static_cast<double>(pmax), tr(T_POWER_UNIT));
-            snprintf(rpm, sizeof(rpm), "%d", kDynoFrom + pbin * kDynoStep);
+            snprintf(value, sizeof(value), "%.0f %s", static_cast<double>(pmax), power_unit());
+            snprintf(rpm, sizeof(rpm), "%d", peaks.power_rpm);
             textf(power_at, sizeof(power_at), tr(T_DYNO_AT), value, rpm);
             textf(text, sizeof(text), tr(T_DYNO_MAX), torque_at, power_at);
         } else {
@@ -1501,20 +1455,19 @@ void update_dyno(const UiInput &in) {
         }
         set_text(t.peak_text, t.peak_buf, sizeof(t.peak_buf), text);
     }
-    // Where the engine is now.
-    const Sample &rpm = in.samples[kRpm];
-    const Sample &tq = in.samples[kTorque];
-    const bool ok = fresh(rpm, in.now_ms) && fresh(tq, in.now_ms) && t.torque_top > 0;
+    // Where the engine is now: its torque and the speed read with it.
+    float nm = 0, rpm = 0;
+    const bool ok = engine_now(in.samples[kRpm], in.samples[kTorque], in.now_ms, &nm, &rpm) && t.torque_top > 0;
     if (ok) {
-        const float tv = torque_shown(tq.value), pv = power_shown(tq.value, rpm.value);
+        const float tv = torque_shown(nm), pv = power_shown(nm, rpm);
         snprintf(text, sizeof(text), "%.0f %s   %.0f %s", static_cast<double>(tv), unit_text(kTorque, g.units),
-                 static_cast<double>(pv), tr(T_POWER_UNIT));
-        const float f = clampf((rpm.value - kDynoFrom) / static_cast<float>((kDynoBins - 1) * kDynoStep), 0, 1);
+                 static_cast<double>(pv), power_unit());
+        const float f = clampf((rpm - kDynoFrom) / static_cast<float>((kDynoBins - 1) * kDynoStep), 0, 1);
         const int dot = lv_obj_get_width(t.torque_dot);
         const int x = t.chart_x + static_cast<int>(f * static_cast<float>(t.chart_w - 1));
         const int th = static_cast<int>(clampf(tv / t.torque_top, 0, 1) * static_cast<float>(t.chart_h - 1));
         const int ph = static_cast<int>(clampf(pv / t.power_top, 0, 1) * static_cast<float>(t.chart_h - 1));
-        const bool inside = rpm.value >= kDynoFrom;
+        const bool inside = rpm >= kDynoFrom;
         lv_obj_set_hidden(t.cursor, !inside);
         // A dot lying on the axis (overrun, idling) says nothing and covers the
         // other one: the line alone then.
