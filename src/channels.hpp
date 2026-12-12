@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // What the gauges show: the channels, their quantities and ranges in
 // canonical units (kPa, degrees Celsius, lambda, degrees, km/h, rpm, %, g/s,
-// V, Nm, m/s2, km, minutes, grams), and the store the data sources write and
+// V, Nm, m/s2, km, minutes, grams, ppm), and the store the data sources write and
 // the screen reads. Display units are the screen's business (units.hpp).
 #ifndef GAUGES_CHANNELS_HPP
 #define GAUGES_CHANNELS_HPP
@@ -32,6 +32,7 @@ enum Quantity {
     kQMass,  // g
     kQState, // a number standing for a state (state_text)
     kQCount, // a plain number
+    kQPpm,   // parts per million (NOx)
 };
 
 enum Channel {
@@ -97,6 +98,13 @@ enum Channel {
     kDpfSince,       // km since the last regeneration
     kDpfSoot,        // g
     kDpfAsh,         // g
+    // Exhaust and its recirculation (SAE J1979 PIDs 0x78/0x79, 0x69/0x2C,
+    // 0x6B, 0x83): MORE; the exhaust on TEMPERATURES when no catalyst
+    // temperature comes (temperatures_last).
+    kExhaust, // exhaust gas temperature, the first sensor reported
+    kEgr,     // % the EGR valve is open
+    kEgrTemp, // the recirculated gas, degrees Celsius
+    kNox,     // NOx, the first sensor reported, ppm
     kCorr1, // per-cylinder ignition corrections (degrees, negative = retard)
     kCorr8 = kCorr1 + 7,
     kCustom1, // channels a definition file adds
@@ -184,6 +192,9 @@ private:
 /* The MORE page's channels: the definition files' own first, then the
  * built-in values not on another page that have a value; at most `max`. */
 int more_channels(const Sample *samples, int *out, int max);
+/* TEMPERATURES' last tile: the catalyst, or the exhaust gas when only that
+ * has a value (most diesels give no catalyst temperature). */
+int temperatures_last(const Sample *samples);
 
 /* Whether a sample is current: valid and set less than `max_age_ms` ago, or
  * less than its own hold time when that is longer. */

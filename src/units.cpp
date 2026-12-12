@@ -69,6 +69,8 @@ const char *unit_text(int channel, const Units &units) {
         return "min";
     case kQMass:
         return "g";
+    case kQPpm:
+        return "ppm";
     case kQState:
     case kQCount:
         return "";

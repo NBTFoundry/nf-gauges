@@ -81,6 +81,10 @@ regen_every = 再生間隔
 since_regen = 前回再生から
 soot_mass = すす量
 ash = 灰
+exhaust = 排気
+egr = EGR
+egr_temp = EGR 温度
+nox = NOX
 cylinder = {1} 番
 
 # The particulate filter's regeneration.

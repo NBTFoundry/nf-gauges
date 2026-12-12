@@ -6,7 +6,9 @@ answer; an alive check after connecting; dynamically defined identifiers
 (2C 01/03 F300); OBD mode 01 (01 PID..., up to six); negative answers for what
 it does not know. `uds_obd=False` is a DME without the standard identifiers
 22 F4xx; `multi=False` one that answers only the first PID of a mode 01
-request.
+request; `omit` PIDs it answers alone but leaves out of several-PID answers;
+`diesel01` the PIDs a G31 520d (B47 diesel) answers in mode 01, with its
+answers, and a few more.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -44,13 +46,39 @@ class Engine:
     """Standard values (PID -> data bytes) and DME-specific identifiers; a
     diesel adds its fuel type and particulate filter."""
 
-    def __init__(self, diesel=False):
+    def __init__(self, diesel=False, diesel01=False):
         self.t0 = time.monotonic()
         self.diesel = diesel
+        self.diesel01 = diesel01
 
     def standard(self):
         t = time.monotonic() - self.t0
         rpm = 2500 + 500 * math.sin(t)
+        if self.diesel01:
+            return {
+                # As the 520d answered (its debug log).
+                0x04: bytes([0x66]),                          # load 40 %
+                0x05: bytes([0x7F]),                          # coolant 87 C
+                0x0C: struct.pack(">H", int(rpm * 4)),        # rpm
+                0x0D: bytes([4]),                             # 4 km/h
+                0x0F: bytes([0x2C]),                          # intake 4 C
+                0x10: bytes([0x03, 0x8C]),                    # 9.08 g/s
+                0x11: bytes([0xC8]),                          # throttle 78 %
+                0x33: bytes([0x63]),                          # baro 99 kPa
+                0x42: bytes([0x38, 0x90]),                    # 14.48 V
+                0x46: bytes([0x27]),                          # ambient -1 C
+                0x49: bytes([0x26]),                          # pedal 15 %
+                0x70: bytes([0x02, 0, 0, 0x09, 0x63, 0, 0, 0, 0, 0]),  # sensor A: 75.1 kPa
+                0x7A: bytes([0x01, 0x00, 0x78, 0, 0, 0, 0]),  # drop 1.2 kPa
+                0x8B: bytes([0x1F, 0x08, 0xFF, 0, 0, 0, 0]),  # not regenerating, 100 %
+                # Made up: what the gauges also read when a DME has it.
+                0x0B: bytes([75]),                                     # 0x70 gives it better
+                0x5D: struct.pack(">H", int((5.5 + 210) * 128)),       # injection 5.5 deg
+                0x69: bytes([0, 0, 0, 0, 0, 0, 0]),                    # listed, has nothing
+                0x78: bytes([0x01, 0x13, 0x24, 0, 0, 0, 0, 0, 0]),     # exhaust 450 C
+                0x7C: bytes([0x03, 0x19, 0x00, 0x19, 0xC8, 0, 0, 0, 0]),  # 600 / 620 C
+                0x83: bytes([0x01, 0x00, 0xC8, 0, 0, 0, 0, 0, 0]),     # NOx 200 ppm
+            }
         return {
             0x05: bytes([90 + 40]),                    # coolant 90 C
             0x0B: bytes([200]),                        # manifold 200 kPa
@@ -74,11 +102,11 @@ class Engine:
 
 class FakeGateway:
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
-                 uds_obd=True, multi=True):
-        self.engine = Engine(diesel)
+                 uds_obd=True, multi=True, omit=(), diesel01=False):
+        self.engine = Engine(diesel, diesel01)
         self.refuse_tester = refuse_tester
         self.batch = batch
-        self.uds_obd, self.multi = uds_obd, multi
+        self.uds_obd, self.multi, self.omit = uds_obd, multi, set(omit)
         self.lock = threading.Lock()
         self.requests = []          # (tester, target, uds bytes)
         self.alive_replies = []     # payloads of 0x13 frames
@@ -196,7 +224,7 @@ class FakeGateway:
             out = b""
             for pid in uds[1:]:
                 data = self.pid(pid)
-                if data is not None:
+                if data is not None and not (len(uds) > 2 and pid in self.omit):
                     out += bytes([pid]) + data
                 if not self.multi:
                     break

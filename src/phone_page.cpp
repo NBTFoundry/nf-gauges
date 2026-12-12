@@ -23,7 +23,7 @@ const TextId kNames[Ui::kPageCount] = {T_PHONE_ENGINE,       T_PHONE_FUEL_AIR, T
 // The page's own values, always listed (a dash while there is none).
 const int kEngineChannels[] = {kBoost, kBoostTarget, kLambda, kLambdaTarget, kTiming};
 const int kFuelChannels[] = {kRpm, kRail, kMaf, kThrottle, kLoad, kBoostTarget};
-const int kTempChannels[] = {kCoolant, kOil, kIntakeAir, kChargeAir, kAmbient, kCatalyst};
+const int kTempChannels[] = {kCoolant, kOil, kIntakeAir, kChargeAir, kAmbient}; // + temperatures_last
 const int kDpfChannels[] = {kDpfLoad,        kDpfRegen, kDpfDelta, kDpfInTemp,
                             kDpfOutTemp,     kDpfSince, kDpfSoot,  kDpfAvgDistance};
 // TRANSMISSION: the gear and speed always, the rest when the car gives it.
@@ -116,7 +116,8 @@ int page_channels(int page, bool diesel, const Sample *samples, int *out, int ma
     case Ui::kFuelAir:
         return add_all(out, n, max, kFuelChannels, sizeof(kFuelChannels) / sizeof(int));
     case Ui::kTemperatures:
-        return add_all(out, n, max, kTempChannels, sizeof(kTempChannels) / sizeof(int));
+        n = add_all(out, n, max, kTempChannels, sizeof(kTempChannels) / sizeof(int));
+        return add(out, n, max, temperatures_last(samples));
     case Ui::kIgnition:
         if (diesel) {
             return add_all(out, n, max, kDpfChannels, sizeof(kDpfChannels) / sizeof(int));

@@ -81,6 +81,10 @@ regen_every = RÉGÉN. TOUS LES
 since_regen = DEPUIS RÉGÉN.
 soot_mass = MASSE DE SUIES
 ash = CENDRES
+exhaust = ÉCHAPPEMENT
+egr = EGR
+egr_temp = TEMP. EGR
+nox = NOX
 cylinder = CYL {1}
 
 # The particulate filter's regeneration.

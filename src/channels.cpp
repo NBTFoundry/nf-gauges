@@ -12,7 +12,8 @@ namespace {
 // key, label, quantity, min, max, warn, danger, origin, fast
 const ChannelInfo kBuiltIn[kCorr1] = {
     {"rpm", "RPM", kQRpm, 0, 7500, 6500, 7000, 0, true},
-    {"speed", "SPEED", kQSpeed, 0, 260, NONE, NONE, 0, false},
+    // Fast: OBD mode 01 reads it with the engine speed and the boost.
+    {"speed", "SPEED", kQSpeed, 0, 260, NONE, NONE, 0, true},
     {"boost", "BOOST", kQPressure, -100, 200, NONE, NONE, 0, true},
     {"boost_target", "BOOST TARGET", kQPressure, -100, 200, NONE, NONE, 0, true},
     {"map", "MANIFOLD", kQPressure, 0, 300, NONE, NONE, 0, true},
@@ -69,6 +70,10 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"dpf_since", "SINCE REGEN", kQDistance, 0, 1500, NONE, NONE, 0, false},
     {"dpf_soot", "SOOT MASS", kQMass, 0, 60, NONE, NONE, 0, false},
     {"dpf_ash", "ASH", kQMass, 0, 200, NONE, NONE, 0, false},
+    {"exhaust", "EXHAUST", kQTemperature, 0, 1000, NONE, NONE, 0, false},
+    {"egr", "EGR", kQPercent, 0, 100, NONE, NONE, 0, false},
+    {"egr_temp", "EGR TEMP", kQTemperature, 0, 250, NONE, NONE, 0, false},
+    {"nox", "NOX", kQPpm, 0, 1500, NONE, NONE, 0, false},
 };
 #undef NONE
 
@@ -237,9 +242,9 @@ Sample Store::get(int channel) const {
 }
 
 namespace {
-const int kMoreOrder[] = {kSpeed,        kTorque, kVoltage, kOilPressure, kFuelLow,
-                          kLambdaTarget, kMap,    kBaro,    kTrimShort,   kTrimLong,
-                          kPedal,        kCatalyst};
+const int kMoreOrder[] = {kSpeed,    kTorque,       kVoltage, kOilPressure, kFuelLow,  kExhaust,
+                          kEgr,      kEgrTemp,      kNox,     kLambdaTarget, kMap,      kBaro,
+                          kTrimShort, kTrimLong,    kPedal,   kCatalyst};
 } // namespace
 
 int more_channels(const Sample *samples, int *out, int max) {
@@ -249,12 +254,18 @@ int more_channels(const Sample *samples, int *out, int max) {
             out[n++] = c;
         }
     }
+    const int on_temperatures = temperatures_last(samples);
     for (size_t i = 0; i < sizeof(kMoreOrder) / sizeof(kMoreOrder[0]) && n < max; ++i) {
-        if (samples[kMoreOrder[i]].valid) {
-            out[n++] = kMoreOrder[i];
+        const int c = kMoreOrder[i];
+        if (samples[c].valid && !(c == kExhaust && on_temperatures == kExhaust)) {
+            out[n++] = c;
         }
     }
     return n;
+}
+
+int temperatures_last(const Sample *samples) {
+    return !samples[kCatalyst].valid && samples[kExhaust].valid ? kExhaust : kCatalyst;
 }
 
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms) {

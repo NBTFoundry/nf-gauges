@@ -21,13 +21,14 @@ namespace {
 const char kKnownGateway[] = "169.254.21.3";
 
 enum {
-    kMaxItems = 64,
+    kMaxItems = 96, // the standard values a DME may give and a definition file's
     kDynamicDid = 0xF300,
     kMaxBatchEntries = 20,
     kMaxBatchBytes = 64,
     kRequestTimeoutMs = 500,
     kMinCycleMs = 40, // at most 25 fast cycles a second
-    kMaxMisses = 3,   // another ECU's unanswered reads before its value is left out
+    kMaxMisses = 3,   // another ECU's unanswered reads before its value is left out (a
+                      // PID's, left out of the DME's several-PID answers)
     kFirstHoldMs = 15000, // a slow value's hold until a turn was timed
 };
 
@@ -44,8 +45,10 @@ struct Item {
     bool fast;
     bool batched;
     bool dead;
-    bool seen;  // answered at least once (logged)
-    int misses; // unanswered reads in a row (ECUs other than the DME)
+    bool seen;   // answered at least once (logged)
+    bool useful; // a standard value: gave a channel no PID before it gives
+    int misses;  // unanswered reads in a row (ECUs other than the DME; a
+                 // PID left out of mode 01 answers)
 };
 
 void hex(char *out, size_t size, const uint8_t *data, size_t n) {
@@ -588,6 +591,7 @@ private:
         mode01_ = mode01_refused_ = false;
         multi_pid_ = true;
         no_mode01_[0] = '\0';
+        bitmaps_[0] = '\0';
         bool any = false;
         for (unsigned base = 0; base <= 0xC0; base += 0x20) {
             r = read(kDmeAddress, static_cast<uint16_t>(0xF400 + base), record, &n, &nrc);
@@ -603,6 +607,7 @@ private:
                 break;
             }
             any = true;
+            note_bitmap(base, record);
             obd_support_set(supported_, static_cast<uint8_t>(base), record);
             // The last bit says whether the next block of 32 exists.
             if (!obd_supported(supported_, static_cast<uint8_t>(base + 0x20))) {
@@ -616,7 +621,7 @@ private:
             }
             any = found > 0;
         }
-        char list[96] = "";
+        char list[3 * 256] = "";
         int count = 0;
         size_t used = 0;
         for (unsigned pid = 1; pid < 256; ++pid) {
@@ -626,6 +631,12 @@ private:
                                                      count ? " " : "", pid));
                 ++count;
             }
+        }
+        if (any) {
+            // As read, for the PIDs this list leaves out (the gauges' own
+            // table decides what is read).
+            nbt::app::log_info("dme: support bitmaps%s: %s", mode01_ ? " (OBD mode 01)" : "",
+                               bitmaps_);
         }
         nbt::app::log_info("dme: standard values%s: %s", mode01_ ? " (OBD mode 01)" : "",
                            any ? list : "none");
@@ -672,12 +683,20 @@ private:
                 break;
             }
             mode01_ = true;
+            note_bitmap(base, record);
             obd_support_set(supported_, static_cast<uint8_t>(base), record);
             if (!obd_supported(supported_, static_cast<uint8_t>(base + 0x20))) {
                 break;
             }
         }
         return mode01_ ? 1 : 0;
+    }
+
+    // A support bitmap as read, for the log: "00 be3fa813 20 ...".
+    void note_bitmap(unsigned base, const uint8_t *bits) {
+        const size_t used = strlen(bitmaps_);
+        snprintf(bitmaps_ + used, sizeof(bitmaps_) - used, "%s%02x %02x%02x%02x%02x",
+                 used ? " " : "", base, bits[0], bits[1], bits[2], bits[3]);
     }
 
     void add(uint8_t ecu, uint16_t did, uint8_t pid, int def, uint8_t size, bool fast) {
@@ -691,25 +710,24 @@ private:
         it.def = def;
         it.size = size;
         it.fast = fast;
-        it.batched = it.dead = it.seen = false;
+        it.batched = it.dead = it.seen = it.useful = false;
         it.misses = 0;
     }
 
     bool plan() {
         item_count_ = 0;
+        owners_.clear();
         update([](DmeStatus *s) { s->defined_ok = s->defined_failed = 0; });
-        uint8_t pids[64];
-        const int n = obd_plan(supported_, pids, 64);
+        uint8_t pids[kMaxItems];
+        const int n = obd_plan(supported_, pids, kMaxItems);
         for (int i = 0; i < n; ++i) {
             const ObdPid *p = obd_find(pids[i]);
-            ObdValue v[kObdMaxValues];
-            uint8_t all[16];
-            memset(all, 0xFF, sizeof(all)); // every value there
-            const int k = obd_decode(pids[i], all, sizeof(all), v, kObdMaxValues);
+            int channels[kObdMaxValues];
+            const int k = obd_channels(pids[i], channels, kObdMaxValues);
             bool fast = false, needed = k == 0; // 0x63 gives no channel of its own
             for (int j = 0; j < k; ++j) {
-                fast = fast || channel_info(v[j].channel).fast;
-                needed = needed || !def_channel_[v[j].channel];
+                fast = fast || channel_info(channels[j]).fast;
+                needed = needed || !def_channel_[channels[j]];
             }
             if (needed) {
                 add(kDmeAddress, static_cast<uint16_t>(0xF400 + pids[i]), pids[i], -1, p->size,
@@ -741,13 +759,48 @@ private:
                 }
             }
         }
+        drop_redundant();
         if (all_dead()) {
             state(DmeStatus::kWaiting, "the DME refused every value");
             pause(10000);
             return false;
         }
         define_batch();
+        log_plan();
         return true;
+    }
+
+    // After the first reading: a standard value whose answer gave nothing of
+    // its own (an earlier PID gives the same, or its first byte said it has
+    // none of its values) is not read again.
+    void drop_redundant() {
+        for (int i = 0; i < item_count_; ++i) {
+            Item &it = items_[i];
+            if (it.dead || !it.pid || !it.seen || it.useful || it.pid == 0x63) {
+                continue;
+            }
+            it.dead = true;
+            char name[8];
+            nbt::app::log_info("dme: %02x %s: gives nothing of its own: left out",
+                               it.ecu, item_name(it, name));
+        }
+    }
+
+    // What is read from now on: every cycle, and in turn.
+    void log_plan() {
+        char fast[160] = "", slow[256] = "";
+        for (int i = 0; i < item_count_; ++i) {
+            const Item &it = items_[i];
+            if (it.dead || !it.pid || it.ecu != kDmeAddress) {
+                continue;
+            }
+            char *list = it.fast ? fast : slow;
+            const size_t size = it.fast ? sizeof(fast) : sizeof(slow);
+            const size_t used = strlen(list);
+            snprintf(list + used, size - used, "%s%02x", used ? " " : "", it.pid);
+        }
+        nbt::app::log_info("dme: standard values read every cycle: %s; in turn: %s",
+                           fast[0] ? fast : "none", slow[0] ? slow : "none");
     }
 
     // One dynamically defined identifier with the fast values of the DME.
@@ -806,28 +859,32 @@ private:
         ask(kDmeAddress, req, sizeof(req), answer, &n, allow_stopping);
     }
 
-    void store_standard(uint8_t pid, const uint8_t *data, size_t size, uint64_t now) {
+    // A standard value's answer; returns how many of its values are its own
+    // (a definition file or an earlier PID gives the others).
+    int store_standard(uint8_t pid, const uint8_t *data, size_t size, uint64_t now) {
         if (pid == 0x63) {
             if (size >= 2) {
                 reference_torque_ = static_cast<float>(data[0] << 8 | data[1]);
             }
-            return;
-        }
-        // Every bit set is "no value" (car, engine off: speed 255 km/h, lambda
-        // target 2.00): left out, so the car's own speed shows.
-        if ((pid == 0x0D && size >= 1 && data[0] == 0xFF) ||
-            ((pid == 0x44 || pid == 0x34 || pid == 0x24) && size >= 2 && data[0] == 0xFF &&
-             data[1] == 0xFF)) {
-            return;
+            return 0;
         }
         ObdValue v[kObdMaxValues];
-        const int k = obd_decode(pid, data, size, v, kObdMaxValues);
+        int k = obd_decode(pid, data, size, v, kObdMaxValues);
+        int mine = 0;
+        for (int j = 0; j < k; ++j) {
+            if (!def_channel_[v[j].channel]) { // else a definition file gives it
+                v[mine++] = v[j];
+            }
+        }
+        k = owners_.keep(pid, v, mine);
+        // Every bit set is "no value" (car, engine off: speed 255 km/h, lambda
+        // target 2.00): left out, so the car's own speed shows.
+        if (obd_no_value(pid, data, size)) {
+            return k;
+        }
         for (int j = 0; j < k; ++j) {
             float value = v[j].value;
             const int ch = v[j].channel;
-            if (def_channel_[ch]) {
-                continue; // a definition file gives it
-            }
             if (ch == kTorque) {
                 if (reference_torque_ <= 0) {
                     continue;
@@ -838,6 +895,7 @@ private:
             }
             put(ch, value, now);
         }
+        return k;
     }
 
     void put(int channel, float value, uint64_t now) {
@@ -906,7 +964,9 @@ private:
         // turn takes (car, 0.6.0: 3 s a turn, shown for 2 s, "--" for 1 s).
         hold_ms_ = it.fast ? static_cast<uint32_t>(Store::kStaleMs) : slow_hold_ms_;
         if (it.pid) {
-            store_standard(it.pid, record, size, now);
+            if (store_standard(it.pid, record, size, now) > 0) {
+                it.useful = true;
+            }
             return;
         }
         Definition d = defs_.defs[it.def];
@@ -1027,7 +1087,22 @@ private:
         const int found = !negative && n >= 2 && answer[0] == 0x41
                               ? obd_split(answer + 1, n - 1, req + 1, count, offset)
                               : 0;
-        if (found < count) {
+        // Several answered (or one, not the first asked): the DME takes
+        // several PIDs a request and left these out of its answer; one left
+        // out kMaxMisses times in a row is not asked again.
+        const bool several = found >= 2 || (found == 1 && offset[0] < 0);
+        if (found < count && several) {
+            for (int k = 0; k < count; ++k) {
+                Item &it = items_[group[k]];
+                if (offset[k] >= 0 || ++it.misses < kMaxMisses) {
+                    continue;
+                }
+                it.dead = true;
+                char name[8];
+                nbt::app::log_info("dme: %02x %s: not in the DME's answers: left out", it.ecu,
+                                   item_name(it, name));
+            }
+        } else if (found < count) {
             multi_pid_ = false;
             char asked[24];
             hex(asked, sizeof(asked), req + 1, static_cast<size_t>(count));
@@ -1192,6 +1267,8 @@ private:
     DefinitionSet defs_;
     bool def_channel_[kChannelCount];
     uint8_t supported_[32];
+    char bitmaps_[7 * 12];  // the support bitmaps as read, for the log
+    ObdOwners owners_;      // which standard value gives each channel
     Item items_[kMaxItems];
     int item_count_;
     int batch_count_, batch_bytes_;

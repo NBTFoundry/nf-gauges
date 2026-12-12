@@ -6,7 +6,7 @@
 namespace gauges {
 namespace {
 
-const char* const kRows[163 * 7] = {
+const char* const kRows[167 * 7] = {
     "ENGINE", "MOTEUR", "MOTOR", "MOTORE", "MOTOR", "\345\217\221\345\212\250\346\234\272", "\343\202\250\343\203\263\343\202\270\343\203\263",  // page_engine
     "FUEL & AIR", "CARBURANT & AIR", "KRAFTSTOFF & LUFT", "CARBURANTE & ARIA", "COMBUSTIBLE Y AIRE", "\347\207\203\346\262\271\344\270\216\350\277\233\346\260\224", "\347\207\203\346\226\231\343\201\250\345\220\270\346\260\227",  // page_fuel_air
     "TEMPERATURES", "TEMP\303\211RATURES", "TEMPERATUREN", "TEMPERATURE", "TEMPERATURAS", "\346\270\251\345\272\246", "\346\270\251\345\272\246",  // page_temperatures
@@ -78,6 +78,10 @@ const char* const kRows[163 * 7] = {
     "SINCE REGEN", "DEPUIS R\303\211G\303\211N.", "SEIT REGEN.", "DA RIGEN.", "DESDE REGEN.", "\350\267\235\344\270\212\346\254\241\345\206\215\347\224\237", "\345\211\215\345\233\236\345\206\215\347\224\237\343\201\213\343\202\211",  // since_regen
     "SOOT MASS", "MASSE DE SUIES", "RUSSMASSE", "MASSA FULIGGINE", "MASA HOLL\303\215N", "\347\242\263\347\203\237\350\264\250\351\207\217", "\343\201\231\343\201\231\351\207\217",  // soot_mass
     "ASH", "CENDRES", "ASCHE", "CENERE", "CENIZA", "\347\201\260\345\210\206", "\347\201\260",  // ash
+    "EXHAUST", "\303\211CHAPPEMENT", "ABGAS", "SCARICO", "ESCAPE", "\346\216\222\346\260\224", "\346\216\222\346\260\227",  // exhaust
+    "EGR", "EGR", "AGR", "EGR", "EGR", "EGR", "EGR",  // egr
+    "EGR TEMP", "TEMP. EGR", "AGR-TEMP.", "TEMP. EGR", "TEMP. EGR", "EGR \346\270\251\345\272\246", "EGR \346\270\251\345\272\246",  // egr_temp
+    "NOX", "NOX", "NOX", "NOX", "NOX", "NOX", "NOX",  // nox
     "CYL {1}", "CYL {1}", "ZYL {1}", "CIL {1}", "CIL {1}", "{1} \347\274\270", "{1} \347\225\252",  // cylinder
     "OFF", "INACTIVE", "AUS", "SPENTA", "NO", "\345\205\263", "\343\202\252\343\203\225",  // regen_off
     "ON", "EN COURS", "AN", "ACCESA", "S\303\215", "\345\274\200", "\343\202\252\343\203\263",  // regen_on
@@ -174,6 +178,6 @@ const char* const kRows[163 * 7] = {
 
 }  // namespace
 
-const ::nbt::ui::Catalog kTexts = {kRows, 163u};
+const ::nbt::ui::Catalog kTexts = {kRows, 167u};
 
 }  // namespace gauges

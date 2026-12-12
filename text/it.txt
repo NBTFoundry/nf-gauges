@@ -81,6 +81,10 @@ regen_every = RIGEN. OGNI
 since_regen = DA RIGEN.
 soot_mass = MASSA FULIGGINE
 ash = CENERE
+exhaust = SCARICO
+egr = EGR
+egr_temp = TEMP. EGR
+nox = NOX
 cylinder = CIL {1}
 
 # The particulate filter's regeneration.

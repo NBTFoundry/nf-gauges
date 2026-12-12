@@ -166,18 +166,19 @@ void test_obd() {
     CHECK(obd_supported(supported, 0x20));
     const uint8_t bits80[] = {0x00, 0x00, 0x00, 0x00};
     obd_support_set(supported, 0x80, bits80);
-    // 0x87 then 0x0B both give the manifold: the plan takes 0x87 only.
+    // 0x87 then 0x0B both give the manifold, but 0x87's first byte says
+    // whether it has it: both are planned, the first answers decide.
     const uint8_t with87[] = {0x02, 0x00, 0x00, 0x00}; // 0x87
     obd_support_set(supported, 0x80, with87);
     CHECK(obd_supported(supported, 0x87));
-    uint8_t pids[64];
-    const int n = obd_plan(supported, pids, 64);
+    uint8_t pids[96];
+    const int n = obd_plan(supported, pids, 96);
     bool has87 = false, has0b = false;
     for (int i = 0; i < n; ++i) {
         has87 = has87 || pids[i] == 0x87;
         has0b = has0b || pids[i] == 0x0B;
     }
-    CHECK(has87 && !has0b);
+    CHECK(has87 && has0b);
 
     // Mode 01 answers: PID, data, PID, data..., in any order; a PID of
     // unknown size ends the split.
@@ -190,6 +191,249 @@ void test_obd() {
     CHECK(obd_split(unknown, sizeof(unknown), asked, 4, offset) == 1 && offset[0] == -1);
     const uint8_t cut[] = {0x0C, 0x1F};
     CHECK(obd_split(cut, sizeof(cut), asked, 4, offset) == 0 && offset[1] == -1);
+}
+
+// The PIDs planned for a support set, as a string ("0c 70 0d").
+void plan_text(const uint8_t *supported, char *out, size_t size) {
+    uint8_t pids[96];
+    const int n = obd_plan(supported, pids, 96);
+    size_t used = 0;
+    out[0] = '\0';
+    for (int i = 0; i < n && used + 4 < size; ++i) {
+        used += static_cast<size_t>(snprintf(out + used, size - used, "%s%02x", i ? " " : "", pids[i]));
+    }
+}
+
+void support_of(uint8_t *supported, const uint8_t *pids, size_t count) {
+    memset(supported, 0, 32);
+    for (size_t i = 0; i < count; ++i) {
+        supported[pids[i] / 8] |= static_cast<uint8_t>(1u << (pids[i] % 8));
+    }
+}
+
+// The bitmaps of mode 01 (01 00, 20, ... C0) keep the plan to what the
+// engine has; alternatives that give a channel for sure leave the others out.
+void test_obd_plan() {
+    // A G31 520d (B47 diesel): what its DME was asked in mode 01.
+    const uint8_t b47[] = {0x70, 0x0C, 0x11, 0x49, 0x05, 0x0F, 0x46,
+                           0x04, 0x10, 0x42, 0x8B, 0x7A, 0x33, 0x0D};
+    uint8_t supported[32];
+    support_of(supported, b47, sizeof(b47));
+    char text[256];
+    plan_text(supported, text, sizeof(text));
+    CHECK(!strcmp(text, "0c 70 0d 11 49 33 05 0f 46 04 10 42 8b 7a"));
+    // The bitmaps as the DME sends them (bit 7 of 01 00's first byte: PID
+    // 01); the last bit of each block says the next one exists.
+    uint8_t bits[32];
+    memset(bits, 0, sizeof(bits));
+    const uint8_t b00[] = {0x18, 0x3F, 0x80, 0x01}; // 04 05 0b 0c 0d 0e 0f 10 11 20
+    const uint8_t b20[] = {0x60, 0x00, 0x20, 0x01}; // 22 23 33 40
+    const uint8_t b40[] = {0x44, 0x81, 0x00, 0x89}; // 42 46 49 50 59 5d 60
+    const uint8_t b60[] = {0x62, 0x00, 0x00, 0xB1}; // 62 63 67 79 7b 7c 80
+    const uint8_t b80[] = {0x00, 0x20, 0x00, 0x00}; // 8b
+    obd_support_set(bits, 0x00, b00);
+    obd_support_set(bits, 0x20, b20);
+    obd_support_set(bits, 0x40, b40);
+    obd_support_set(bits, 0x60, b60);
+    obd_support_set(bits, 0x80, b80);
+    plan_text(bits, text, sizeof(text));
+    // 23 gives the rail for sure (59 and 22 left out), 0e the timing (5d
+    // left out); 0b stays after the masked 87, 79 and 7b are masked: their
+    // first answers decide. 50, 67: not the gauges'.
+    CHECK(!strcmp(text, "0c 62 0b 0d 11 49 23 0e 33 05 0f 46 79 04 10 42 63 8b 7b 7c"));
+    CHECK(!obd_supported(bits, 0x01) && obd_supported(bits, 0x20) && obd_supported(bits, 0x80));
+    CHECK(!obd_supported(bits, 0x87) && obd_supported(bits, 0x8B));
+    // Lambda: sensor 1 with current before the one with voltage; a petrol
+    // engine's spark timing before the injection timing.
+    const uint8_t both[] = {0x24, 0x34, 0x35, 0x0E, 0x5D, 0x44, 0x59};
+    support_of(supported, both, sizeof(both));
+    plan_text(supported, text, sizeof(text));
+    CHECK(!strcmp(text, "59 34 44 0e"));
+    // Nothing supported, nothing read.
+    memset(supported, 0, sizeof(supported));
+    plan_text(supported, text, sizeof(text));
+    CHECK(!strcmp(text, ""));
+}
+
+// SAE J1979's data sizes: a wrong one breaks the split of a several-PID answer.
+void test_obd_sizes() {
+    const uint8_t pid[] = {0x22, 0x23, 0x24, 0x2B, 0x2C, 0x34, 0x3B, 0x3C, 0x3F, 0x44, 0x59, 0x5C,
+                           0x5D, 0x62, 0x63, 0x69, 0x6B, 0x70, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C,
+                           0x83, 0x87, 0x8B};
+    const uint8_t size[] = {2, 2, 4, 4, 1, 4, 4, 2, 2, 2, 2, 1, 2, 1, 2, 7, 5, 10, 5, 9, 9, 7, 7, 9,
+                            9, 5, 7};
+    for (size_t i = 0; i < sizeof(pid); ++i) {
+        const ObdPid *p = obd_find(pid[i]);
+        CHECK(p && p->size == size[i]);
+    }
+    // Every value a PID decodes to is one of the channels it can give, and
+    // the table has each PID once.
+    for (size_t i = 0; i < obd_pid_count(); ++i) {
+        const ObdPid &p = obd_pid(i);
+        CHECK(obd_find(p.pid) == &p);
+        int channels[kObdMaxValues];
+        const int k = obd_channels(p.pid, channels, kObdMaxValues);
+        CHECK(k > 0 || p.pid == 0x63);
+        for (int first = 0; first < 256; first += 17) {
+            uint8_t d[16];
+            memset(d, 0x21, sizeof(d));
+            d[0] = static_cast<uint8_t>(first);
+            ObdValue v[kObdMaxValues];
+            const int got = obd_decode(p.pid, d, p.size, v, kObdMaxValues);
+            for (int j = 0; j < got; ++j) {
+                bool listed = false;
+                for (int c = 0; c < k; ++c) {
+                    listed = listed || channels[c] == v[j].channel;
+                }
+                CHECK(listed);
+            }
+        }
+    }
+}
+
+// The diesel's values, decoded from raw bytes (the G31 520d's answers where
+// it gave them).
+void test_obd_diesel() {
+    // 01 70 0c 11 49 -> 41 70 02 00 00 09 63 00 00 00 00 00 0c 0c 24 11 c8 49 26:
+    // 0x70 has boost sensor A only (bit 1): 0x0963 / 32 = 75.1 kPa absolute.
+    const uint8_t a1[] = {0x70, 0x02, 0x00, 0x00, 0x09, 0x63, 0x00, 0x00, 0x00, 0x00, 0x00,
+                          0x0C, 0x0C, 0x24, 0x11, 0xC8, 0x49, 0x26};
+    const uint8_t q1[] = {0x70, 0x0C, 0x11, 0x49};
+    int off[6];
+    CHECK(obd_split(a1, sizeof(a1), q1, 4, off) == 4);
+    CHECK(off[0] == 1 && off[1] == 12 && off[2] == 15 && off[3] == 17);
+    CHECK_NEAR(decode1(0x70, a1 + off[0], 10, kMap), 75.09375, 1e-4);
+    CHECK(isnan(decode1(0x70, a1 + off[0], 10, kBoostTarget)));
+    CHECK_NEAR(decode1(0x0C, a1 + off[1], 2, kRpm), 777.0, 1e-3);
+    CHECK_NEAR(decode1(0x11, a1 + off[2], 1, kThrottle), 78.431, 1e-2);
+    CHECK_NEAR(decode1(0x49, a1 + off[3], 1, kPedal), 14.902, 1e-2);
+    // 01 05 0f 46 04 10 42 -> 41 05 7f 0f 2c 46 27 04 66 10 03 8c 42 38 90.
+    const uint8_t a2[] = {0x05, 0x7F, 0x0F, 0x2C, 0x46, 0x27, 0x04, 0x66,
+                          0x10, 0x03, 0x8C, 0x42, 0x38, 0x90};
+    const uint8_t q2[] = {0x05, 0x0F, 0x46, 0x04, 0x10, 0x42};
+    CHECK(obd_split(a2, sizeof(a2), q2, 6, off) == 6);
+    CHECK_NEAR(decode1(0x05, a2 + off[0], 1, kCoolant), 87.0, 1e-3);
+    CHECK_NEAR(decode1(0x0F, a2 + off[1], 1, kIntakeAir), 4.0, 1e-3);
+    CHECK_NEAR(decode1(0x46, a2 + off[2], 1, kAmbient), -1.0, 1e-3);
+    CHECK_NEAR(decode1(0x04, a2 + off[3], 1, kLoad), 40.0, 1e-3);
+    CHECK_NEAR(decode1(0x10, a2 + off[4], 2, kMaf), 9.08, 1e-3);
+    CHECK_NEAR(decode1(0x42, a2 + off[5], 2, kVoltage), 14.48, 1e-3);
+    // 01 8b 7a 33 0d 05 0f -> 41 8b 1f 08 ff 00 00 00 00 7a 01 00 78 00 00 00
+    // 00 33 63 0d 04 05 7f 0f 2c: not regenerating, trigger 100 %, no
+    // averages; 1.2 kPa across the filter; 99 kPa outside; 4 km/h.
+    const uint8_t a3[] = {0x8B, 0x1F, 0x08, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x01,
+                          0x00, 0x78, 0x00, 0x00, 0x00, 0x00, 0x33, 0x63, 0x0D, 0x04,
+                          0x05, 0x7F, 0x0F, 0x2C};
+    const uint8_t q3[] = {0x8B, 0x7A, 0x33, 0x0D, 0x05, 0x0F};
+    CHECK(obd_split(a3, sizeof(a3), q3, 6, off) == 6);
+    CHECK_NEAR(decode1(0x8B, a3 + off[0], 7, kDpfRegen), kRegenOff, 1e-6);
+    CHECK_NEAR(decode1(0x8B, a3 + off[0], 7, kDpfLoad), 100.0, 1e-3);
+    CHECK(isnan(decode1(0x8B, a3 + off[0], 7, kDpfAvgTime)));
+    CHECK(isnan(decode1(0x8B, a3 + off[0], 7, kDpfAvgDistance)));
+    CHECK_NEAR(decode1(0x7A, a3 + off[1], 7, kDpfDelta), 1.2, 1e-4);
+    CHECK_NEAR(decode1(0x33, a3 + off[2], 1, kBaro), 99.0, 1e-3);
+    CHECK_NEAR(decode1(0x0D, a3 + off[3], 1, kSpeed), 4.0, 1e-3);
+
+    // 0x70: commanded and sensor B when A has neither (second turbo).
+    const uint8_t boost_b[] = {0x18, 0, 0, 0, 0, 0x19, 0x00, 0x16, 0x80, 0};
+    CHECK_NEAR(decode1(0x70, boost_b, 10, kBoostTarget), 200.0, 1e-3);
+    CHECK_NEAR(decode1(0x70, boost_b, 10, kMap), 180.0, 1e-3);
+    // A has them: A's, B's ignored.
+    const uint8_t boost_ab[] = {0x1B, 0x19, 0x00, 0x16, 0x80, 0x00, 0x20, 0x00, 0x20, 0};
+    CHECK_NEAR(decode1(0x70, boost_ab, 10, kBoostTarget), 200.0, 1e-3);
+    CHECK_NEAR(decode1(0x70, boost_ab, 10, kMap), 180.0, 1e-3);
+    // 0x87: sensor B only.
+    const uint8_t map_b[] = {0x02, 0x00, 0x00, 0x0C, 0x80};
+    CHECK_NEAR(decode1(0x87, map_b, 5, kMap), 100.0, 1e-3);
+    // Rail: 0x59 absolute, 10 kPa a bit (2000 -> 200 bar); 0x22 relative to
+    // the manifold, 0.079 kPa a bit (5063 -> 4 bar).
+    const uint8_t rail59[] = {0x07, 0xD0};
+    CHECK_NEAR(decode1(0x59, rail59, 2, kRail), 20000.0, 1e-2);
+    const uint8_t rail22[] = {0x13, 0xC7};
+    CHECK_NEAR(decode1(0x22, rail22, 2, kRail), 399.977, 1e-2);
+    // Lambda of other sensors and the commanded ratio, 2/65536 a bit.
+    const uint8_t ratio[] = {0x90, 0x00, 0x80, 0x00};
+    CHECK_NEAR(decode1(0x35, ratio, 4, kLambda), 1.125, 1e-4);
+    CHECK_NEAR(decode1(0x2B, ratio, 4, kLambda), 1.125, 1e-4);
+    CHECK_NEAR(decode1(0x44, ratio, 2, kLambdaTarget), 1.125, 1e-4);
+    // 0x5D: the main injection 5.5 degrees before top dead centre:
+    // (5.5 + 210) x 128 = 27584.
+    const uint8_t inj[] = {0x6B, 0xC0};
+    CHECK_NEAR(decode1(0x5D, inj, 2, kTiming), 5.5, 1e-3);
+    const uint8_t inj_after[] = {0x68, 0x00}; // 26624 / 128 - 210 = -2.0
+    CHECK_NEAR(decode1(0x5D, inj_after, 2, kTiming), -2.0, 1e-3);
+    // 0x77: bank 1 sensor 1, else the first sensor there.
+    const uint8_t cact[] = {0x01, 0x50, 0x00, 0x00, 0x00};
+    CHECK_NEAR(decode1(0x77, cact, 5, kChargeAir), 40.0, 1e-3);
+    const uint8_t cact2[] = {0x02, 0x00, 0x46, 0x00, 0x00};
+    CHECK_NEAR(decode1(0x77, cact2, 5, kChargeAir), 30.0, 1e-3);
+    const uint8_t none[] = {0x00, 0x50, 0x46, 0x00, 0x00};
+    CHECK(isnan(decode1(0x77, none, 5, kChargeAir)));
+    // 0x78/0x79: 1/10 degree - 40: 4900 -> 450 C; sensor 3 alone.
+    const uint8_t egt[] = {0x01, 0x13, 0x24, 0, 0, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x78, egt, 9, kExhaust), 450.0, 1e-3);
+    const uint8_t egt3[] = {0x04, 0, 0, 0, 0, 0x0F, 0xA0, 0, 0}; // 4000 -> 360
+    CHECK_NEAR(decode1(0x79, egt3, 9, kExhaust), 360.0, 1e-3);
+    // Catalyst bank 1 sensor 2.
+    const uint8_t cat[] = {0x1C, 0x84}; // 7300 -> 690
+    CHECK_NEAR(decode1(0x3E, cat, 2, kCatalyst), 690.0, 1e-3);
+    // 0x7B: bank 2's filter; 0x7C: bank 2's temperatures without bank 1's.
+    const uint8_t drop2[] = {0x01, 0x00, 0xC8, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x7B, drop2, 7, kDpfDelta), 2.0, 1e-4);
+    const uint8_t temps2[] = {0x0C, 0, 0, 0, 0, 0x19, 0x00, 0x19, 0xC8};
+    CHECK_NEAR(decode1(0x7C, temps2, 9, kDpfInTemp), 600.0, 1e-3);
+    CHECK_NEAR(decode1(0x7C, temps2, 9, kDpfOutTemp), 620.0, 1e-3);
+    // 0x69: the actual opening (C), else the commanded one (B).
+    const uint8_t egr[] = {0x07, 0x80, 0x66, 0x80, 0, 0, 0};
+    CHECK_NEAR(decode1(0x69, egr, 7, kEgr), 40.0, 1e-3);
+    const uint8_t egr_cmd[] = {0x01, 0x80, 0x66, 0x80, 0, 0, 0};
+    CHECK_NEAR(decode1(0x69, egr_cmd, 7, kEgr), 50.196, 1e-2);
+    const uint8_t egr2c[] = {0x33};
+    CHECK_NEAR(decode1(0x2C, egr2c, 1, kEgr), 20.0, 1e-3);
+    // 0x6B: sensor A, A - 40; a wide range one is left out.
+    const uint8_t egrt[] = {0x01, 0x96, 0, 0, 0};
+    CHECK_NEAR(decode1(0x6B, egrt, 5, kEgrTemp), 110.0, 1e-3);
+    const uint8_t egrt_wide[] = {0x11, 0x96, 0, 0, 0};
+    CHECK(isnan(decode1(0x6B, egrt_wide, 5, kEgrTemp)));
+    // 0x83: bank 1 sensor 1, ppm; none while it has no result or reads 0xFFFF.
+    const uint8_t nox[] = {0x03, 0x00, 0xC8, 0x00, 0x14, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x83, nox, 9, kNox), 200.0, 1e-3);
+    const uint8_t nox_wait[] = {0x13, 0x00, 0xC8, 0x00, 0x14, 0, 0, 0, 0};
+    CHECK(isnan(decode1(0x83, nox_wait, 9, kNox)));
+    const uint8_t nox_ff[] = {0x01, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0};
+    CHECK(isnan(decode1(0x83, nox_ff, 9, kNox)));
+    // Oil, torque.
+    const uint8_t oil[] = {0x8C};
+    CHECK_NEAR(decode1(0x5C, oil, 1, kOil), 100.0, 1e-3);
+    const uint8_t torque[] = {0xAF};
+    CHECK_NEAR(decode1(0x62, torque, 1, kTorque), 50.0, 1e-3);
+    // Every bit set: no value.
+    const uint8_t ff[] = {0xFF, 0xFF, 0xFF, 0xFF};
+    CHECK(obd_no_value(0x0D, ff, 1) && obd_no_value(0x36, ff, 4) && obd_no_value(0x44, ff, 2));
+    const uint8_t slow[] = {0x04};
+    CHECK(!obd_no_value(0x0C, ff, 2) && !obd_no_value(0x0D, slow, 1));
+
+    // Which PID gives each channel: the first whose answer had it.
+    ObdOwners owners;
+    const uint8_t map87[] = {0x01, 0x19, 0x00, 0x00, 0x00};
+    ObdValue v[kObdMaxValues];
+    int k = obd_decode(0x87, map87, 5, v, kObdMaxValues);
+    CHECK(owners.keep(0x87, v, k) == 1 && owners.owner(kMap) == 0x87);
+    const uint8_t boost70[] = {0x03, 0x19, 0x00, 0x16, 0x80, 0, 0, 0, 0, 0};
+    k = obd_decode(0x70, boost70, 10, v, kObdMaxValues);
+    CHECK(k == 2);
+    // 0x70 keeps its target, not the manifold 0x87 gives.
+    CHECK(owners.keep(0x70, v, k) == 1 && v[0].channel == kBoostTarget);
+    const uint8_t map0b[] = {0xC8};
+    k = obd_decode(0x0B, map0b, 1, v, kObdMaxValues);
+    CHECK(owners.keep(0x0B, v, k) == 0); // nothing of its own: not read again
+    k = obd_decode(0x87, map87, 5, v, kObdMaxValues);
+    CHECK(owners.keep(0x87, v, k) == 1); // the next answers too
+    owners.clear();
+    CHECK(owners.owner(kMap) == 0);
+    // Without 0x87 (or its sensor A), 0x70 gives both.
+    k = obd_decode(0x70, boost70, 10, v, kObdMaxValues);
+    CHECK(owners.keep(0x70, v, k) == 2 && owners.owner(kMap) == 0x70);
 }
 
 void test_definitions() {
@@ -479,8 +723,8 @@ void test_dyno() {
     CHECK_NEAR(engine_power(1000.0f, 7120.9f, true), 1000.0f, 0.5f);
     // The report: 645 Nm read at the pull's start, still current at 5880 rpm.
     CHECK_NEAR(engine_power(645.0f, 5880.0f, false), 540.0f, 0.5f);
-    // The torque is read every cycle, as the rpm.
-    CHECK(channel_info(kTorque).fast);
+    // The torque is read every cycle, as the rpm (and the speed, the boost).
+    CHECK(channel_info(kTorque).fast && channel_info(kSpeed).fast && channel_info(kMap).fast);
     // Both every cycle: the curve is the engine's, the peaks its own.
     Dyno dyno;
     DynoPeaks p = pull(&dyno, 40, Store::kStaleMs);
@@ -599,6 +843,20 @@ void test_phone_page() {
     CHECK(page_channels(Ui::kTemperatures, false, samples, out, 3) == 3);
     samples[kVoltage].valid = true;
     CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 1 && out[0] == kVoltage);
+    // A diesel without a catalyst temperature: the exhaust gas in its place
+    // on TEMPERATURES, not on MORE; with one, the exhaust on MORE.
+    CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[5] == kCatalyst);
+    samples[kExhaust].valid = samples[kEgr].valid = samples[kNox].valid = true;
+    CHECK(temperatures_last(samples) == kExhaust);
+    CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[5] == kExhaust);
+    CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 3 && out[0] == kVoltage &&
+          out[1] == kEgr && out[2] == kNox);
+    samples[kCatalyst].valid = true;
+    CHECK(temperatures_last(samples) == kCatalyst);
+    CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 5 && out[1] == kExhaust &&
+          out[4] == kCatalyst);
+    samples[kExhaust].valid = samples[kEgr].valid = samples[kNox].valid = false;
+    samples[kCatalyst].valid = false;
     // Names, both ways; IGNITION is DPF on a diesel.
     CHECK(!strcmp(phone_page_name(Ui::kFuelAir, false), "Fuel & air"));
     CHECK(!strcmp(phone_page_name(Ui::kIgnition, true), "DPF"));
@@ -631,8 +889,12 @@ void test_phone_page() {
     Sample regen = {2.0f, 0.0f, 2.0f, 1000, 0, kDme, true};
     phone_value_line(line, sizeof(line), kDpfRegen, regen, -1.0f, metric, 2000);
     CHECK(!strcmp(line, "R\xc3\x89G\xc3\x89N\xc3\x89RATION : PASSIVE"));
+    CHECK(!strcmp(channel_name(kExhaust), "\xc3\x89" "CHAPPEMENT"));
+    nbt::ui::set_language(nbt::ui::kGerman);
+    CHECK(!strcmp(channel_name(kEgr), "AGR") && !strcmp(channel_name(kEgrTemp), "AGR-TEMP."));
     nbt::ui::set_language(nbt::ui::kEnglish);
     CHECK(!strcmp(channel_name(kCorr1 + 2), "CYL 3"));
+    CHECK(!strcmp(channel_name(kNox), "NOX") && !strcmp(unit_text(kNox, metric), "ppm"));
 }
 
 int main() {
@@ -641,6 +903,9 @@ int main() {
     test_addresses();
     test_uds();
     test_obd();
+    test_obd_plan();
+    test_obd_sizes();
+    test_obd_diesel();
     test_definitions();
     test_units();
     test_store();

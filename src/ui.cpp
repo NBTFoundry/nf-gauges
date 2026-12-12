@@ -1919,8 +1919,12 @@ void Ui::update(const UiInput &in) {
         }
         break;
     default: {
-        // The tiles of FUEL & AIR (0-5) or TEMPERATURES (6-11).
+        // The tiles of FUEL & AIR (0-5) or TEMPERATURES (6-11; the last one
+        // the exhaust gas when no catalyst temperature comes).
         const int first = page_ == kFuelAir ? 0 : 6;
+        if (page_ == kTemperatures) {
+            set_tile_channel(g.tiles[11], temperatures_last(in.samples));
+        }
         for (int i = first; i < first + 6; ++i) {
             update_tile(g.tiles[i], in);
         }

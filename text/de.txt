@@ -81,6 +81,10 @@ regen_every = REGEN. ALLE
 since_regen = SEIT REGEN.
 soot_mass = RUSSMASSE
 ash = ASCHE
+exhaust = ABGAS
+egr = AGR
+egr_temp = AGR-TEMP.
+nox = NOX
 cylinder = ZYL {1}
 
 # The particulate filter's regeneration.
