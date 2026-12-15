@@ -8,7 +8,9 @@ it does not know. `uds_obd=False` is a DME without the standard identifiers
 22 F4xx; `multi=False` one that answers only the first PID of a mode 01
 request; `omit` PIDs it answers alone but leaves out of several-PID answers;
 `diesel01` the PIDs a G31 520d (B47 diesel) answers in mode 01, with its
-answers, and a few more.
+answers, and a few more; `diesel01b` those another 520d's DDE lists (rail
+pressure from 0x6D, lambda from 0x8C), its NOx sensor not ready for the
+first `nox_cold` answers of 0x83.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -46,14 +48,51 @@ class Engine:
     """Standard values (PID -> data bytes) and DME-specific identifiers; a
     diesel adds its fuel type and particulate filter."""
 
-    def __init__(self, diesel=False, diesel01=False):
+    def __init__(self, diesel=False, diesel01=False, diesel01b=False):
         self.t0 = time.monotonic()
         self.diesel = diesel
         self.diesel01 = diesel01
+        self.diesel01b = diesel01b
 
     def standard(self):
         t = time.monotonic() - self.t0
         rpm = 2500 + 500 * math.sin(t)
+        if self.diesel01b:
+            # Its support bitmaps: 00 981b8013 20 8001a001 40 ccc00001 60
+            # 00890141 80 21300000, exactly these PIDs.
+            return {
+                0x01: bytes([0x00, 0x07, 0x65, 0x00]),        # monitor status (not read)
+                0x04: bytes([0x66]),                          # load 40 %
+                0x05: bytes([0x7F]),                          # coolant 87 C
+                0x0C: struct.pack(">H", int(rpm * 4)),        # rpm
+                0x0D: bytes([4]),                             # 4 km/h
+                0x0F: bytes([0x2C]),                          # intake 4 C
+                0x10: bytes([0x03, 0x8C]),                    # 9.08 g/s
+                0x11: bytes([0xC8]),                          # throttle 78 %
+                0x1C: bytes([0x06]),                          # OBD standard (not read)
+                0x1F: bytes([0x00, 0x3C]),                    # run time (not read)
+                0x21: bytes([0x00, 0x00]),                    # distance with MIL (not read)
+                0x30: bytes([0x20]),                          # warm-ups (not read)
+                0x31: bytes([0x10, 0x00]),                    # distance (not read)
+                0x33: bytes([0x63]),                          # baro 99 kPa
+                0x41: bytes([0x00, 0x07, 0x65, 0x00]),        # this cycle (not read)
+                0x42: bytes([0x38, 0x90]),                    # 14.48 V
+                0x45: bytes([0x00]),                          # relative throttle (not read)
+                0x46: bytes([0x27]),                          # ambient -1 C
+                0x49: bytes([0x26]),                          # pedal 15 %
+                0x4A: bytes([0x13]),                          # pedal E (not read)
+                0x69: bytes([0x03, 0x80, 0x66, 0x80, 0, 0, 0]),  # EGR 40 %
+                # Rail A: commanded 300 bar, 299 bar, 40 C.
+                0x6D: bytes([0x07, 0x0B, 0xB8, 0x0B, 0xAE, 0x50, 0, 0, 0, 0, 0]),
+                0x70: bytes([0x02, 0, 0, 0x09, 0x63, 0, 0, 0, 0, 0]),  # sensor A: 75.1 kPa
+                0x78: bytes([0x01, 0x13, 0x24, 0, 0, 0, 0, 0, 0]),     # exhaust 450 C
+                0x7A: bytes([0x01, 0x00, 0x78, 0, 0, 0, 0]),           # drop 1.2 kPa
+                0x83: bytes([0x03, 0x00, 0x96, 0x00, 0x0A, 0, 0, 0, 0]),  # NOx 150 ppm (warm)
+                0x88: bytes(13),                                       # SCR (not read)
+                0x8B: bytes([0x1F, 0x08, 0xFF, 0, 0, 0, 0]),           # not regenerating
+                # Bank 1 sensor 1: 20 % O2, lambda 2.5 (0x5000 / 8192).
+                0x8C: bytes([0x11, 0x33, 0x33, 0, 0, 0, 0, 0, 0, 0x50, 0x00, 0, 0, 0, 0, 0, 0]),
+            }
         if self.diesel01:
             return {
                 # As the 520d answered (its debug log).
@@ -101,9 +140,13 @@ class Engine:
 
 
 class FakeGateway:
+    # 0x83 as the second 520d answered it with the engine off.
+    NOX_COLD = bytes([0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00])
+
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
-                 uds_obd=True, multi=True, omit=(), diesel01=False):
-        self.engine = Engine(diesel, diesel01)
+                 uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0):
+        self.engine = Engine(diesel, diesel01, diesel01b)
+        self.nox_cold = nox_cold  # 0x83's answers before its sensor is ready
         self.refuse_tester = refuse_tester
         self.batch = batch
         self.uds_obd, self.multi, self.omit = uds_obd, multi, set(omit)
@@ -242,6 +285,9 @@ class FakeGateway:
         standard = self.engine.standard()
         if pid & 0x1F == 0:
             return support_bits(sorted(standard), pid)
+        if pid == 0x83 and pid in standard and self.nox_cold > 0:
+            self.nox_cold -= 1
+            return self.NOX_COLD
         return standard.get(pid)
 
     def record(self, did):

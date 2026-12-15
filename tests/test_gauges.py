@@ -482,6 +482,60 @@ class GatewayTest(unittest.TestCase):
         self.assertNotIn(0x69, later)
         self.assertEqual(sum(1 for uds in asked if len(uds) > 2 and 0x7C in uds[1:]), 3)
 
+    def test_obd_mode01_rail_lambda_and_a_nox_sensor_not_ready(self):
+        # Another 520d's DDE (B47): rail pressure only from 0x6D, lambda only
+        # from 0x8C; its NOx sensor answers 0xFFFF while not ready. 0x83 is
+        # not left out: it stays in the turn and its value shows once there.
+        gw = self.gateway(uds_obd=False, diesel01b=True, nox_cold=4)
+        page, events = self.tmp / "phone", self.tmp / "events"
+        page.write_bytes(b"")
+        (self.data / "page").write_text("1\n")  # FUEL & AIR
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_BRIDGE_CAPS": "show,companion", "NBT_COMPANION_FD": "11",
+               "NBT_COMPANION_EVENTS": str(events)}
+        app = App(env, page=page)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+
+        def shows(text, timeout=10.0):
+            deadline = time.monotonic() + timeout
+            while text not in page.read_text():
+                if time.monotonic() > deadline:
+                    raise AssertionError(f"{text!r} not on the page:\n{page.read_text()}")
+                time.sleep(0.05)
+
+        def choose(sequence, name):
+            (self.tmp / "events.new").write_text(f"{sequence}\tpage\t{name}\n")
+            os.rename(self.tmp / "events.new", events)
+
+        bitmaps = app.wait(r"dme: support bitmaps \(OBD mode 01\): ")
+        self.assertTrue(bitmaps.endswith(
+            "00 981b8013 20 8001a001 40 ccc00001 60 00890141 80 21300000"), bitmaps)
+        line = app.wait(r"dme: standard values \(OBD mode 01\): ")
+        self.assertIn("01 04 05 0c 0d 0f 10 11 1c 1f 21 30 31 33 41 42 45 46 49 4a 69 6d 70 78 "
+                      "7a 83 88 8b 8c", line)
+        app.wait(r"dme: 12 01 83 answers: 03 ff ff ff ff 00 00 00 00")
+        app.wait(r"dme: standard values read every cycle: 0c 70 0d 11 49 6d 8c; "
+                 r"in turn: 33 05 0f 46 78 04 10 42 69 83 8b 7a")
+        shows("text\tRAIL PRESSURE: 299 bar\n")  # 0x6D's rail A
+        choose(1, "Engine")
+        shows("text\tLAMBDA: 2.50\n")  # 0x8C's bank 1 sensor 1
+        choose(2, "More")
+        shows("text\tNOX: 150 ppm\n")  # once the sensor is ready
+        self.assertEqual(gw.nox_cold, 0)
+        time.sleep(0.5)
+        self.assertEqual(app.stop(), 0)
+        self.assertFalse([line for line in app.seen if "01 83" in line and "left out" in line])
+        asked = [uds for _, _, uds in gw.requests if uds[0] == 0x01]
+        # 0x83 asked on after its four answers without a value, in turn with
+        # the slow values, not every cycle.
+        nox = [uds for uds in asked if 0x83 in uds[1:]]
+        self.assertGreater(len(nox), 4)
+        self.assertTrue(all(0x69 in uds[1:] for uds in nox if len(uds) > 2), nox[:3])
+        fast = [uds for uds in asked if uds == b"\x01\x0c\x70\x0d\x11\x49\x6d"]
+        self.assertGreater(len(fast), len(nox))
+
     def test_an_older_manager_that_does_not_pass_mode01_on(self):
         # NBT Manager before bridge 1.12 refuses 0x01 as outside the policy:
         # the page says to update it.

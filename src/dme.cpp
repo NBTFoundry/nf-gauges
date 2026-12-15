@@ -2,6 +2,7 @@
 #include "dme.hpp"
 
 #include <errno.h>
+#include <math.h>
 #include <new>
 #include <stdio.h>
 #include <stdlib.h>
@@ -772,7 +773,8 @@ private:
 
     // After the first reading: a standard value whose answer gave nothing of
     // its own (an earlier PID gives the same, or its first byte said it has
-    // none of its values) is not read again.
+    // none of its values) is not read again. One whose sensor is there but
+    // not ready yet (NOx while cold) gave its channel: it is read on.
     void drop_redundant() {
         for (int i = 0; i < item_count_; ++i) {
             Item &it = items_[i];
@@ -860,7 +862,8 @@ private:
     }
 
     // A standard value's answer; returns how many of its values are its own
-    // (a definition file or an earlier PID gives the others).
+    // (a definition file or an earlier PID gives the others), a sensor not
+    // ready yet included: it stays read, its value shows once there.
     int store_standard(uint8_t pid, const uint8_t *data, size_t size, uint64_t now) {
         if (pid == 0x63) {
             if (size >= 2) {
@@ -885,6 +888,9 @@ private:
         for (int j = 0; j < k; ++j) {
             float value = v[j].value;
             const int ch = v[j].channel;
+            if (isnan(value)) {
+                continue; // not ready: no value now, the last one goes stale
+            }
             if (ch == kTorque) {
                 if (reference_torque_ <= 0) {
                     continue;

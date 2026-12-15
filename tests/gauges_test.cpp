@@ -249,6 +249,33 @@ void test_obd_plan() {
     support_of(supported, both, sizeof(both));
     plan_text(supported, text, sizeof(text));
     CHECK(!strcmp(text, "59 34 44 0e"));
+    // Another G31 520d (B47): its bitmaps 00 981b8013 20 8001a001 40
+    // ccc00001 60 00890141 80 21300000, no 0x23-0x59 nor 0x24-0x3B: 0x6D
+    // gives the rail, 0x8C the lambda, both every cycle.
+    const uint8_t c00[] = {0x98, 0x1B, 0x80, 0x13}, c20[] = {0x80, 0x01, 0xA0, 0x01};
+    const uint8_t c40[] = {0xCC, 0xC0, 0x00, 0x01}, c60[] = {0x00, 0x89, 0x01, 0x41};
+    const uint8_t c80[] = {0x21, 0x30, 0x00, 0x00};
+    memset(bits, 0, sizeof(bits));
+    obd_support_set(bits, 0x00, c00);
+    obd_support_set(bits, 0x20, c20);
+    obd_support_set(bits, 0x40, c40);
+    obd_support_set(bits, 0x60, c60);
+    obd_support_set(bits, 0x80, c80);
+    CHECK(obd_supported(bits, 0x6D) && obd_supported(bits, 0x83) && obd_supported(bits, 0x8C));
+    CHECK(obd_supported(bits, 0x88) && !obd_supported(bits, 0x5D) && !obd_supported(bits, 0x7C));
+    plan_text(bits, text, sizeof(text));
+    CHECK(!strcmp(text, "0c 70 0d 11 49 6d 8c 33 05 0f 46 78 04 10 42 69 83 8b 7a"));
+    // Where 0x23 gives the rail and 0x34 the lambda for sure, 0x6D and 0x8C
+    // are not read; without them they come before the relative rail pressure
+    // and the other lambda sensors (masked: their first answers decide).
+    const uint8_t rail_lambda[] = {0x23, 0x6D, 0x22, 0x34, 0x8C, 0x35};
+    support_of(supported, rail_lambda, sizeof(rail_lambda));
+    plan_text(supported, text, sizeof(text));
+    CHECK(!strcmp(text, "23 34"));
+    const uint8_t without[] = {0x6D, 0x22, 0x8C, 0x35};
+    support_of(supported, without, sizeof(without));
+    plan_text(supported, text, sizeof(text));
+    CHECK(!strcmp(text, "6d 22 8c 35"));
     // Nothing supported, nothing read.
     memset(supported, 0, sizeof(supported));
     plan_text(supported, text, sizeof(text));
@@ -258,10 +285,10 @@ void test_obd_plan() {
 // SAE J1979's data sizes: a wrong one breaks the split of a several-PID answer.
 void test_obd_sizes() {
     const uint8_t pid[] = {0x22, 0x23, 0x24, 0x2B, 0x2C, 0x34, 0x3B, 0x3C, 0x3F, 0x44, 0x59, 0x5C,
-                           0x5D, 0x62, 0x63, 0x69, 0x6B, 0x70, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C,
-                           0x83, 0x87, 0x8B};
-    const uint8_t size[] = {2, 2, 4, 4, 1, 4, 4, 2, 2, 2, 2, 1, 2, 1, 2, 7, 5, 10, 5, 9, 9, 7, 7, 9,
-                            9, 5, 7};
+                           0x5D, 0x62, 0x63, 0x69, 0x6B, 0x6D, 0x70, 0x77, 0x78, 0x79, 0x7A, 0x7B,
+                           0x7C, 0x83, 0x87, 0x8B, 0x8C};
+    const uint8_t size[] = {2, 2, 4, 4, 1, 4, 4, 2, 2, 2, 2, 1, 2, 1, 2, 7, 5, 11, 10, 5, 9, 9,
+                            7, 7, 9, 9, 5, 7, 17};
     for (size_t i = 0; i < sizeof(pid); ++i) {
         const ObdPid *p = obd_find(pid[i]);
         CHECK(p && p->size == size[i]);
@@ -275,7 +302,7 @@ void test_obd_sizes() {
         const int k = obd_channels(p.pid, channels, kObdMaxValues);
         CHECK(k > 0 || p.pid == 0x63);
         for (int first = 0; first < 256; first += 17) {
-            uint8_t d[16];
+            uint8_t d[17];
             memset(d, 0x21, sizeof(d));
             d[0] = static_cast<uint8_t>(first);
             ObdValue v[kObdMaxValues];
@@ -434,6 +461,99 @@ void test_obd_diesel() {
     // Without 0x87 (or its sensor A), 0x70 gives both.
     k = obd_decode(0x70, boost70, 10, v, kObdMaxValues);
     CHECK(owners.keep(0x70, v, k) == 2 && owners.owner(kMap) == 0x70);
+}
+
+// Whether `pid`'s answer gives `channel` (with a value, or NaN: a sensor not
+// ready yet).
+bool gives(uint8_t pid, const uint8_t *d, size_t n, int channel) {
+    ObdValue v[kObdMaxValues];
+    const int k = obd_decode(pid, d, n, v, kObdMaxValues);
+    for (int i = 0; i < k; ++i) {
+        if (v[i].channel == channel) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// SAE J1979 0x6D (fuel pressure control), 0x8C (wide range O2 sensors) and a
+// sensor not ready yet (0x83's NOx while cold): its channel without a value,
+// so the PID stays read.
+void test_obd_rail_lambda_nox() {
+    // 0x6D: A bits 0-2 commanded rail A, rail A, temperature A; D-E the rail,
+    // 10 kPa a bit: 2990 -> 29900 kPa (299 bar); the commanded 300 bar and
+    // 40 C have no channel.
+    const uint8_t rail[] = {0x07, 0x0B, 0xB8, 0x0B, 0xAE, 0x50, 0, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x6D, rail, 11, kRail), 29900.0, 1e-2);
+    ObdValue v[kObdMaxValues];
+    CHECK(obd_decode(0x6D, rail, 11, v, kObdMaxValues) == 1);
+    // System B's (bits 3-5, G-K) when A has no rail pressure.
+    const uint8_t rail_b[] = {0x18, 0, 0, 0, 0, 0, 0x07, 0xD0, 0x07, 0xC6, 0};
+    CHECK_NEAR(decode1(0x6D, rail_b, 11, kRail), 19900.0, 1e-2);
+    // Only the commanded pressure: no rail value (the commanded is not the rail).
+    const uint8_t commanded[] = {0x09, 0x0B, 0xB8, 0x0B, 0xAE, 0x50, 0x07, 0xD0, 0x07, 0xC6, 0};
+    CHECK(!gives(0x6D, commanded, 11, kRail));
+    CHECK(isnan(decode1(0x6D, rail, 10, kRail))); // short
+    // 0x8C: A bits 0-3 the O2 concentrations, 4-7 the lambdas of bank 1
+    // sensor 1, 2, bank 2 sensor 1, 2; J-Q the lambdas, 1/8192 a bit:
+    // 0x5000 -> 2.5 (a diesel's lean mixture, beyond 0x34's 2).
+    const uint8_t wide[] = {0x11, 0x33, 0x33, 0, 0, 0, 0, 0, 0, 0x50, 0x00, 0, 0, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x8C, wide, 17, kLambda), 2.5, 1e-4);
+    CHECK(obd_decode(0x8C, wide, 17, v, kObdMaxValues) == 1);
+    // Bank 2 sensor 1 alone (bit 6, N-O): 0x2000 -> 1.0.
+    const uint8_t wide21[] = {0x40, 0,    0,    0,    0,    0,    0, 0, 0,
+                              0x7F, 0xFF, 0x7F, 0xFF, 0x20, 0x00, 0, 0};
+    CHECK_NEAR(decode1(0x8C, wide21, 17, kLambda), 1.0, 1e-4);
+    // Concentrations only: no lambda.
+    const uint8_t conc[] = {0x0F, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33,
+                            0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00};
+    CHECK(!gives(0x8C, conc, 17, kLambda));
+    // Every bit set: the sensor is there, no value now.
+    const uint8_t wide_ff[] = {0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0};
+    CHECK(gives(0x8C, wide_ff, 17, kLambda) && isnan(decode1(0x8C, wide_ff, 17, kLambda)));
+    // A mode 01 answer with both: 41 0c 0c 24 6d <11> 8c <17> 0d 04.
+    uint8_t answer[3 + 1 + 11 + 1 + 17 + 2] = {0x0C, 0x0C, 0x24, 0x6D};
+    memcpy(answer + 4, rail, 11);
+    answer[15] = 0x8C;
+    memcpy(answer + 16, wide, 17);
+    answer[33] = 0x0D;
+    answer[34] = 0x04;
+    const uint8_t asked[] = {0x0C, 0x6D, 0x8C, 0x0D};
+    int off[4];
+    CHECK(obd_split(answer, sizeof(answer), asked, 4, off) == 4);
+    CHECK(off[0] == 1 && off[1] == 4 && off[2] == 16 && off[3] == 34);
+    CHECK_NEAR(decode1(0x6D, answer + off[1], 11, kRail), 29900.0, 1e-2);
+    CHECK_NEAR(decode1(0x8C, answer + off[2], 17, kLambda), 2.5, 1e-4);
+
+    // 0x83 as a B47 answered with the engine off: sensors 1 and 2 of bank 1,
+    // both 0xFFFF. The NOx channel without a value: read on.
+    const uint8_t cold[] = {0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00};
+    CHECK(gives(0x83, cold, 9, kNox) && isnan(decode1(0x83, cold, 9, kNox)));
+    const uint8_t no_result[] = {0x13, 0x00, 0xC8, 0x00, 0x14, 0, 0, 0, 0};
+    CHECK(gives(0x83, no_result, 9, kNox) && isnan(decode1(0x83, no_result, 9, kNox)));
+    const uint8_t warm[] = {0x03, 0x00, 0x96, 0x00, 0x0A, 0, 0, 0, 0};
+    CHECK_NEAR(decode1(0x83, warm, 9, kNox), 150.0, 1e-3);
+    // No sensor at all: nothing (left out after the first reading).
+    const uint8_t no_sensor[] = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+    CHECK(!gives(0x83, no_sensor, 9, kNox));
+    // A sensor not ready is the PID's own: its first answer keeps it read.
+    ObdOwners owners;
+    int k = obd_decode(0x83, cold, 9, v, kObdMaxValues);
+    CHECK(owners.keep(0x83, v, k) == 1 && owners.owner(kNox) == 0x83);
+    k = obd_decode(0x83, warm, 9, v, kObdMaxValues);
+    CHECK(owners.keep(0x83, v, k) == 1 && v[0].value == 150.0f);
+    // A lambda not ready on 0x8C keeps it before a later sensor's PID.
+    k = obd_decode(0x8C, wide_ff, 17, v, kObdMaxValues);
+    CHECK(owners.keep(0x8C, v, k) == 1 && owners.owner(kLambda) == 0x8C);
+    const uint8_t ratio[] = {0x90, 0x00, 0x80, 0x00};
+    k = obd_decode(0x35, ratio, 4, v, kObdMaxValues);
+    CHECK(owners.keep(0x35, v, k) == 0);
+    // 0x6D after 0x23: the rail is 0x23's, 0x6D gives nothing of its own.
+    const uint8_t rail23[] = {0x03, 0xE8};
+    k = obd_decode(0x23, rail23, 2, v, kObdMaxValues);
+    CHECK(owners.keep(0x23, v, k) == 1);
+    k = obd_decode(0x6D, rail, 11, v, kObdMaxValues);
+    CHECK(owners.keep(0x6D, v, k) == 0);
 }
 
 void test_definitions() {
@@ -906,6 +1026,7 @@ int main() {
     test_obd_plan();
     test_obd_sizes();
     test_obd_diesel();
+    test_obd_rail_lambda_nox();
     test_definitions();
     test_units();
     test_store();

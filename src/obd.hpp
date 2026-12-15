@@ -40,7 +40,9 @@ enum { kObdMaxValues = 4 }; // the most one PID gives (0x8B)
  * returns how many. Absolute pressures are kPa; boost targets are given
  * absolute (kBoostTarget then holds an absolute value: the caller subtracts
  * the barometric pressure). Of several sensors (banks, positions), the first
- * the PID says it has: what that one reads, or nothing. */
+ * the PID says it has: what that one reads, or nothing. A sensor the PID has
+ * but that has no value now (not ready: NOx while cold, 0xFFFF) gives its
+ * channel with NaN: the PID gives it (ObdOwners), the value comes later. */
 int obd_decode(uint8_t pid, const uint8_t *data, size_t size, ObdValue *out, int max);
 
 /* The channels `pid` can give, whatever its answer says is there; returns
@@ -63,7 +65,8 @@ int obd_plan(const uint8_t *supported, uint8_t *pids, int max);
 
 /* Which PID gives each channel: the first, in the plan's order, whose answer
  * held it (0x87's manifold pressure before 0x70's, 0x70 still read for its
- * target). A PID that gives nothing of its own is not worth reading. */
+ * target), with a value or a sensor not ready yet (NaN). A PID that gives
+ * nothing of its own is not worth reading. */
 class ObdOwners {
 public:
     ObdOwners();

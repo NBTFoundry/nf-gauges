@@ -76,8 +76,9 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
   (`01 PID`, six a request, engine speed, boost and speed every cycle;
   through NBT Manager 0.9.0 or later). Only the PIDs the DME's support
   bitmaps list; of several giving one value, the best that answers. Diesels:
-  rail pressure, injection timing, exhaust gas (TEMPERATURES, in place of the
-  catalyst), EGR, NOx and the DPF when the DME has them. Anything
+  rail pressure, lambda, injection timing, exhaust gas (TEMPERATURES, in place
+  of the catalyst), EGR, NOx (once its sensor is warm) and the DPF when the
+  DME has them. Anything
   else from definition files. Through NBT
   Manager's diagnostics (bridge 1.8) for the ECUs the package declares (12,
   13, 18, 19, 29); on its own tester connection when they are not offered,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "obd.hpp"
 
+#include <math.h>
 #include <string.h>
 
 namespace gauges {
@@ -21,11 +22,14 @@ const ObdPid kPids[] = {
     {0x49, 1, false, "accelerator pedal position D"},
     {0x23, 2, false, "fuel rail gauge pressure"},
     {0x59, 2, false, "fuel rail absolute pressure"},
+    {0x6D, 11, true, "fuel pressure control system"},
     {0x22, 2, false, "fuel rail pressure relative to manifold vacuum"},
     // Wide range O2 sensors, equivalence ratio and current (0x34-0x3B) or
-    // voltage (0x24-0x2B): sensor 1 first.
+    // voltage (0x24-0x2B), or the wide range PID 0x8C (lambda up to 8):
+    // sensor 1 first.
     {0x34, 4, false, "O2 sensor 1, equivalence ratio and current"},
     {0x24, 4, false, "O2 sensor 1, equivalence ratio and voltage"},
+    {0x8C, 17, true, "O2 sensors, wide range"},
     {0x35, 4, false, "O2 sensor 2, equivalence ratio and current"},
     {0x25, 4, false, "O2 sensor 2, equivalence ratio and voltage"},
     {0x36, 4, false, "O2 sensor 3, equivalence ratio and current"},
@@ -191,6 +195,7 @@ int obd_channels(uint8_t pid, int *channels, int max) {
         case 0x22:
         case 0x23:
         case 0x59:
+        case 0x6D:
             list[n++] = kRail;
             break;
         case 0x2C:
@@ -251,6 +256,9 @@ int obd_channels(uint8_t pid, int *channels, int max) {
             list[n++] = kDpfLoad;
             list[n++] = kDpfAvgTime;
             list[n++] = kDpfAvgDistance;
+            break;
+        case 0x8C:
+            list[n++] = kLambda;
             break;
         default:
             break; // 0x63: the poller keeps it
@@ -404,6 +412,18 @@ int obd_decode(uint8_t pid, const uint8_t *d, size_t size, ObdValue *out, int ma
         }
         break;
     }
+    case 0x6D:
+        // A: bit 0 commanded rail pressure A, 1 rail pressure A, 2 fuel
+        // temperature A, 3-5 the same for B; B-C commanded A, D-E rail A,
+        // 10 kPa a bit (gauge, as 0x23); F temperature A; G-K B's. The rail
+        // pressure measured, A's, else B's; the commanded one and the
+        // temperature have no channel.
+        if (d[0] & 0x02) {
+            PUT(kRail, u16(d + 3) * 10.0f);
+        } else if (d[0] & 0x10) {
+            PUT(kRail, u16(d + 8) * 10.0f);
+        }
+        break;
     case 0x70: {
         // A: bit 0 commanded boost A, 1 boost sensor A, 2 A's control
         // status, 3 commanded B, 4 sensor B, 5 B's status; B-C commanded A,
@@ -461,10 +481,13 @@ int obd_decode(uint8_t pid, const uint8_t *d, size_t size, ObdValue *out, int ma
         break;
     case 0x83: {
         // A: bits 0-3 bank 1 sensor 1, 2, bank 2 sensor 1, 2 there; bits 4-7
-        // the same sensors with no result now; B-I ppm (0xFFFF: none).
+        // the same sensors with no result now; B-I ppm (0xFFFF: none). A
+        // sensor not ready (cold, engine off) has no value yet.
         const int i = first_sensor(d[0], 4);
-        if (i >= 0 && !(d[0] & (0x10u << i)) && u16(d + 1 + 2 * i) != 0xFFFFu) {
-            PUT(kNox, u16(d + 1 + 2 * i));
+        if (i >= 0) {
+            const unsigned ppm = u16(d + 1 + 2 * i);
+            const bool ready = !(d[0] & (0x10u << i)) && ppm != 0xFFFFu;
+            PUT(kNox, ready ? static_cast<float>(ppm) : NAN);
         }
         break;
     }
@@ -476,6 +499,18 @@ int obd_decode(uint8_t pid, const uint8_t *d, size_t size, ObdValue *out, int ma
             PUT(kMap, u16(d + 3) / 32.0f);
         }
         break;
+    case 0x8C: {
+        // A: bits 0-3 the O2 concentration of bank 1 sensor 1, 2, bank 2
+        // sensor 1, 2 there; bits 4-7 their lambda. B-I the concentrations
+        // (100/65535 %, no channel), J-Q the lambdas, 1/8192 a bit (0 to
+        // 8). Every bit set: no value now (as 0x24-0x3B).
+        const int i = first_sensor(static_cast<uint8_t>(d[0] >> 4), 4);
+        if (i >= 0) {
+            const unsigned ratio = u16(d + 9 + 2 * i);
+            PUT(kLambda, ratio != 0xFFFFu ? ratio / 8192.0f : NAN);
+        }
+        break;
+    }
     case 0x8B:
         // A: which are there (bit 0 the regeneration, 1 its type, 2-3 the
         // NOx adsorber's, 4 the trigger, 5 the average time, 6 distance); B
