@@ -52,7 +52,7 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/screens/engine.webp" alt="ENGINE page, animated"><br><b>ENGINE</b></td>
+<td width="50%" align="center"><img src="docs/screens/engine.webp" alt="ENGINE page, animated"><br><b>ENGINE</b> (diesels without timing: soot load, else oil; lambda 1 to 4)</td>
 <td width="50%" align="center"><img src="docs/screens/fuel-air.webp" alt="FUEL &amp; AIR page, animated"><br><b>FUEL &amp; AIR</b></td>
 </tr>
 <tr>
@@ -72,7 +72,10 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 ## Data
 
 - **DME via the gateway** (HSFZ, UDS, read-only): the standard OBD values
-  (`22 F4xx`), batched; for a DME without those identifiers, OBD mode 01
+  (`22 F4xx`), the fast ones batched in dynamically defined identifiers
+  (`F300` and up; three values each through the MOST tunnel, whose requests
+  hold 16 bytes; defined again after a while when the DME drops one); for a
+  DME without those identifiers, OBD mode 01
   (`01 PID`, six a request, engine speed, boost and speed every cycle;
   through NBT Manager 0.9.0 or later). Only the PIDs the DME's support
   bitmaps list; of several giving one value, the best that answers. Diesels:
@@ -108,14 +111,24 @@ CSV files sent to the app's files from the phone add values the standard ones
 lack (per-cylinder corrections, wheel speeds, xDrive split, gearbox, DPF...):
 
 ```csv
-id,label,unit,ecu,did,pos,type,mul,div,add,min,max
+id,label,unit,ecu,did,pos,type,mul,div,add,min,max,rate
 corr1,,,12,XXXX,1,s8,0.375,1,0,,
-wastegate,Wastegate,%,12,XXXX,3,u16,100,65535,0,0,100
+wastegate,Wastegate,%,12,XXXX,3,u16,100,65535,0,0,100,fast
+boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
 ```
 
-`id` is a built-in value (see `src/channels.cpp`) or a new one for MORE; `ecu`
-and `did` in hex; `pos` 1-based, `type` u8/s8/u16/s16/u32/s32 big-endian; value
-= raw × mul / div + add. No BMW data is included: identifiers and scalings are
+- `id`: a built-in value (see `src/channels.cpp`) or a new one for MORE (8 at
+  most).
+- `ecu` and `did` in hex; `pos` 1-based; `type` u8/s8/u16/s16/u32/s32
+  big-endian; value = raw × mul / div + add.
+- `rate` (optional, older 12-column files stay valid): `fast` read every
+  cycle, `slow` in turn with the others. Empty: a built-in value's own rate,
+  `slow` for a new one. Each fast value slows every other one down.
+- `boost_target_abs`: BOOST TARGET (relative, as on the boost gauge) from an
+  absolute pressure in kPa: the DME's barometric pressure is taken off
+  (101.3 kPa until the DME gives one).
+
+No BMW data is included: identifiers and scalings are
 in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by
 [bmw-unified-db](https://github.com/gediz/bmw-unified-db).
 

@@ -136,7 +136,7 @@ int channel_by_key(const char *key) {
 }
 
 void set_custom(int channel, const char *key, const char *label, const char *unit, float min,
-                float max) {
+                float max, bool fast) {
     if (channel < kCustom1 || channel > kCustomLast) {
         return;
     }
@@ -150,7 +150,7 @@ void set_custom(int channel, const char *key, const char *label, const char *uni
             *p = static_cast<char>(*p - 'a' + 'A');
         }
     }
-    ChannelInfo info = {c.key, c.label, kQRaw, min, max, NAN, NAN, min, true};
+    ChannelInfo info = {c.key, c.label, kQRaw, min, max, NAN, NAN, min, fast};
     c.info = info;
 }
 
@@ -266,6 +266,23 @@ int more_channels(const Sample *samples, int *out, int max) {
 
 int temperatures_last(const Sample *samples) {
     return !samples[kCatalyst].valid && samples[kExhaust].valid ? kExhaust : kCatalyst;
+}
+
+int engine_third(const Sample *samples, bool diesel) {
+    if (!diesel || samples[kTiming].valid) {
+        return kTiming;
+    }
+    return samples[kDpfLoad].valid ? kDpfLoad : kOil;
+}
+
+void channel_range(int channel, bool diesel, float *min, float *max) {
+    const ChannelInfo &info = channel_info(channel);
+    *min = info.min;
+    *max = info.max;
+    if (diesel && (channel == kLambda || channel == kLambdaTarget)) {
+        *min = 1.0f;
+        *max = 4.0f;
+    }
 }
 
 bool fresh(const Sample &sample, uint64_t now_ms, uint64_t max_age_ms) {

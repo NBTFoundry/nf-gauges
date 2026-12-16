@@ -3,8 +3,11 @@
 window, then user launches under Xvfb reading a fake gateway (fake_gateway.py):
 the search, the identification, the standard values, batched reading,
 definition files, the alive check, a refused tester address; NBT Manager's
-diagnostics (bridge 1.8 `diag`) in place of the gateway; and the demo."""
+diagnostics (bridge 1.8 `diag`) in place of the gateway, its MOST tunnel; a
+window made anew; and the demo."""
 
+import ctypes
+import ctypes.util
 import os
 from pathlib import Path
 import re
@@ -23,6 +26,36 @@ from fake_gateway import FakeGateway
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("NBT_GAUGES_APP", ROOT / "build/nbt-gauges-host"))
+
+
+def resize_windows(display, width, height):
+    """Resizes every top-level window on `display` (the application's, under
+    Xvfb without a window manager), as a desktop's window manager would;
+    returns how many (libX11 through ctypes)."""
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
+    ulong, ptr = ctypes.c_ulong, ctypes.c_void_p
+    x11.XOpenDisplay.restype, x11.XOpenDisplay.argtypes = ptr, [ctypes.c_char_p]
+    x11.XDefaultRootWindow.restype, x11.XDefaultRootWindow.argtypes = ulong, [ptr]
+    x11.XQueryTree.argtypes = [ptr, ulong, ctypes.POINTER(ulong), ctypes.POINTER(ulong),
+                               ctypes.POINTER(ctypes.POINTER(ulong)), ctypes.POINTER(ctypes.c_uint)]
+    x11.XResizeWindow.argtypes = [ptr, ulong, ctypes.c_uint, ctypes.c_uint]
+    x11.XSync.argtypes = [ptr, ctypes.c_int]
+    x11.XFree.argtypes = [ptr]
+    x11.XCloseDisplay.argtypes = [ptr]
+    dpy = x11.XOpenDisplay(display.encode())
+    if not dpy:
+        return 0
+    root, parent, count = ulong(), ulong(), ctypes.c_uint()
+    children = ctypes.POINTER(ulong)()
+    x11.XQueryTree(dpy, x11.XDefaultRootWindow(dpy), ctypes.byref(root), ctypes.byref(parent),
+                   ctypes.byref(children), ctypes.byref(count))
+    for i in range(count.value):
+        x11.XResizeWindow(dpy, children[i], width, height)
+    x11.XSync(dpy, 0)
+    if children:
+        x11.XFree(ctypes.cast(children, ptr))
+    x11.XCloseDisplay(dpy)
+    return count.value
 
 
 def xvfb():
@@ -230,32 +263,87 @@ class GatewayTest(unittest.TestCase):
         gw = self.gateway(batch=False)
         app = self.start(gw, discover=False)
         app.wait(r"dme: 12 f40c answers")
-        app.wait(r"dme: no batched reading \(2c 01 f300: request out of range\)")
-        time.sleep(0.5)
+        app.wait(r"dme: no batched reading \(2c 01 f300: request out of range\); one request per "
+                 r"value, again in 2 s")
+        # Asked again later, each time after a longer wait.
+        app.wait(r"dme: no batched reading \(2c 01 f300: request out of range\); one request per "
+                 r"value, again in 4 s", timeout=5)
         self.assertEqual(app.stop(), 0)
         singles = {uds for _, _, uds in gw.requests if uds[:2] == b"\x22\xf4"}
         self.assertIn(b"\x22\xf4\x0c", singles)
+        defined = [uds for _, _, uds in gw.requests if uds[:2] == b"\x2c\x01"]
+        self.assertEqual(len(defined), 2)
+
+    def test_a_batch_the_dme_forgets_is_defined_again(self):
+        # The DME forgets its dynamically defined identifiers (as after a
+        # reset): the values are read one by one, then batched again.
+        gw = self.gateway(forget_after=10)
+        app = self.start(gw, discover=False)
+        app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)")
+        app.wait(r"dme: batched read failed \(f300: request out of range, 0 bytes\): one "
+                 r"request per value, again in 2 s")
+        app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)", timeout=5)
+        time.sleep(1.0)
+        self.assertEqual(app.stop(), 0)
+        reads = [uds for _, _, uds in gw.requests if uds[:1] == b"\x22"]
+        forgot = len(reads) - reads[::-1].index(b"\x22\xf4\x0c")  # the last single read
+        self.assertGreater(reads[forgot:].count(b"\x22\xf3\x00"), 5)
+        self.assertGreater(sum(1 for uds in reads if uds == b"\x22\xf4\x0c"), 2)
 
     def test_definition_file_values_and_refusals(self):
         (self.files / "dme.csv").write_text(
-            "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"
+            "id,label,unit,ecu,did,pos,type,mul,div,add,min,max,rate\n"
             "corr1,,,12,4A10,1,s8,0.375,1,0,,\n"
-            "wastegate,Wastegate,%,12,5A20,3,u16,100,65535,0,0,100\n"
+            "wastegate,Wastegate,%,12,5A20,3,u16,100,65535,0,0,100,fast\n"
             "corr2,,,12,4A11,1,s8,0.375,1,0,,\n"
-            "broken line\n")
+            "broken line\n"
+            "flap,Flap,%,12,5A20,1,u8,100,255,0,0,100\n")
         gw = self.gateway()
         app = self.start(gw, discover=False)
-        app.wait(r"definitions: dme\.csv: 3 values")
+        app.wait(r"definitions: dme\.csv: 4 values")
         app.wait(r"definitions: dme\.csv line 5: expected")
         app.wait(r"dme: 12 4a11 refused \(request out of range\): left out")
         app.wait(r"dme: 7 fast values in one read \(f300, 13 bytes\)")
-        time.sleep(0.5)
+        time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
-        # The fast definitions that answer joined the batch at their positions.
+        # The fast definitions that answer joined the batch at their positions;
+        # a custom value without a rate is read in turn, not every cycle.
         defined = [uds for _, _, uds in gw.requests if uds[:2] == b"\x2c\x01"][-1]
         self.assertIn(b"\x4a\x10\x01\x01", defined)
         self.assertIn(b"\x5a\x20\x03\x02", defined)
+        self.assertNotIn(b"\x5a\x20\x01\x01", defined)
         self.assertNotIn(b"\x4a\x11", defined)
+        batched = sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00")
+        in_turn = sum(1 for _, _, uds in gw.requests if uds == b"\x22\x5a\x20")
+        self.assertGreater(in_turn, 1)  # the first reading, then in turn
+        self.assertLess(in_turn * 2, batched)
+
+    def test_boost_target_from_an_absolute_pressure(self):
+        # boost_target_abs: the DME's 180 kPa absolute, less its barometric
+        # pressure (100 kPa): 0.80 bar on FUEL & AIR.
+        (self.files / "dme.csv").write_text("boost_target_abs,,,12,5A30,1,u16,1,100,0,,\n")
+        gw = self.gateway()
+        page = self.tmp / "phone"
+        page.write_bytes(b"")
+        (self.data / "page").write_text("1\n")  # FUEL & AIR
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_BRIDGE_CAPS": "show,companion", "NBT_COMPANION_FD": "11",
+               "NBT_COMPANION_EVENTS": str(self.tmp / "events")}
+        app = App(env, page=page)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"definitions: dme\.csv: 1 values")
+        app.wait(r"dme: 12 5a30 answers: 46 50")
+        deadline = time.monotonic() + 10
+        while "text\tBOOST TARGET: 0.80 bar\n" not in page.read_text():
+            if time.monotonic() > deadline:
+                raise AssertionError(page.read_text())
+            time.sleep(0.05)
+        self.assertEqual(app.stop(), 0)
+        # Read every cycle, in the batch.
+        defined = [uds for _, _, uds in gw.requests if uds[:2] == b"\x2c\x01"][-1]
+        self.assertIn(b"\x5a\x30\x01\x02", defined)
 
     def test_wheel_speeds_from_another_ecu_and_one_that_never_answers(self):
         (self.files / "chassis.csv").write_text(
@@ -332,7 +420,8 @@ class GatewayTest(unittest.TestCase):
     def test_through_the_managers_most_tunnel(self):
         # The manager without a gateway (its MOST tunnel): the DME answers, a
         # unit the tunnel does not reach and requests over 16 bytes get no
-        # route. That unit is left out; the DME's reading goes on.
+        # route. That unit is left out; the DME's reading goes on, its fast
+        # values batched three to an identifier (a 16-byte definition).
         (self.files / "chassis.csv").write_text(
             "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"
             "front_share,,,19,4D20,1,u8,100,255,0,,\n")
@@ -366,7 +455,8 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"dme: through NBT Manager's diagnostics")
         app.wait(r"dme: NBT Manager answers through the MOST link")
         app.wait(r"dme: 19 4d20: NBT Manager has no route to this ECU: left out")
-        app.wait(r"dme: no batched reading \(2c 01 f300: no answer\); one request per value")
+        app.wait(r"dme: 3 fast values in one read \(f300, \d+ bytes\)")
+        app.wait(r"dme: 2 fast values in one read \(f301, \d+ bytes\)")
         time.sleep(1.0)
         reads = sum(1 for ecu, uds in asked if ecu == 0x12 and uds[:1] == b"\x22")
         time.sleep(1.0)
@@ -374,8 +464,60 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(app.stop(), 0)
         # One session: the unit without a route ended neither it nor the reading.
         self.assertEqual(sum(1 for line in app.seen if "through NBT Manager's diagnostics" in line), 1)
+        self.assertFalse([line for line in app.seen if "no batched reading" in line])
         self.assertEqual(sum(1 for ecu, _ in asked if ecu == 0x19), 1)
         self.assertEqual(gw.requests, [])
+        # Nothing longer than the tunnel carries; both identifiers read every
+        # cycle and cleared when done.
+        self.assertTrue(all(len(uds) <= 16 for _, uds in asked), max(len(uds) for _, uds in asked))
+        self.assertGreater(sum(1 for _, uds in asked if uds == b"\x22\xf3\x00"), 5)
+        self.assertGreater(sum(1 for _, uds in asked if uds == b"\x22\xf3\x01"), 5)
+        self.assertEqual(asked[-2:], [(0x12, b"\x2c\x03\xf3\x00"), (0x12, b"\x2c\x03\xf3\x01")])
+
+    def test_batches_planned_again_when_the_manager_moves_to_its_most_tunnel(self):
+        # The gateway answers at first, then goes away: NBT Manager carries on
+        # through its MOST tunnel (16 bytes a request at most), and the
+        # batches are planned again for it.
+        gw = self.gateway()
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(ours.close)
+        asked, most = [], threading.Event()
+
+        def manager():
+            while True:
+                try:
+                    data = ours.recv(2048)
+                except OSError:
+                    return
+                if not data:
+                    return
+                ecu, uds = data[1], data[6:]
+                via = 2 if most.is_set() else 1
+                asked.append((via, uds))
+                fits = via == 1 or len(uds) <= 16
+                answer = gw.answer(ecu, uds) if ecu == 0x12 and fits else None
+                status = 0 if answer else 1 if fits else 3
+                ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([status, via]) +
+                          (answer or b""))
+
+        threading.Thread(target=manager, daemon=True).start()
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}
+        app = App(env, diag_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"dme: NBT Manager answers through the car's gateway")
+        app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)")
+        most.set()
+        app.wait(r"dme: NBT Manager answers through the MOST link")
+        app.wait(r"dme: the way to the DME changed: batches planned again")
+        app.wait(r"dme: 3 fast values in one read \(f300, \d+ bytes\)")
+        app.wait(r"dme: 2 fast values in one read \(f301, \d+ bytes\)")
+        time.sleep(0.5)
+        self.assertEqual(app.stop(), 0)
+        self.assertTrue(all(len(uds) <= 16 for via, uds in asked if via == 2))
+        self.assertGreater(sum(1 for via, uds in asked if via == 2 and uds == b"\x22\xf3\x01"), 2)
 
     def test_obd_mode01_when_the_dme_has_no_standard_identifiers(self):
         gw = self.gateway(uds_obd=False)
@@ -521,6 +663,10 @@ class GatewayTest(unittest.TestCase):
         shows("text\tRAIL PRESSURE: 299 bar\n")  # 0x6D's rail A
         choose(1, "Engine")
         shows("text\tLAMBDA: 2.50\n")  # 0x8C's bank 1 sensor 1
+        # No injection timing: the particulate filter's load in its place.
+        shows("text\tSOOT LOAD: ")
+        self.assertNotIn("TIMING", page.read_text())
+        app.wait(r"ui: ENGINE's third gauge: SOOT LOAD")
         choose(2, "More")
         shows("text\tNOX: 150 ppm\n")  # once the sensor is ready
         self.assertEqual(gw.nox_cold, 0)
@@ -608,6 +754,20 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"dme: standard values: ")
         self.assertEqual(app.stop(), 0)
         self.assertEqual(gw.testers[:2], [0xF4, 0xF5])
+
+    def test_screens_built_again_keep_the_torque_and_power_curves(self):
+        # The demo drive's pull fills the curves; a window made anew (resized
+        # here) builds the screens again, the curves stay.
+        app = App({"NBT_LAUNCH": "user", "NBT_SETTING_SOURCE": "demo", "DISPLAY": self.display,
+                   "LIBGL_ALWAYS_SOFTWARE": "1", "NBT_DATA_DIR": str(self.data)})
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"screens ready")
+        time.sleep(8.0)  # idle 4 s, then the pull
+        self.assertGreater(resize_windows(self.display, 1000, 400), 0)
+        line = app.wait(r"ui: torque and power curves kept \((\d+) speeds\)")
+        self.assertGreater(int(re.search(r"\((\d+) speeds", line).group(1)), 5)
+        app.wait(r"screens built again, 1000x400")
+        self.assertEqual(app.stop(), 0)
 
     def test_demo_and_dme_off(self):
         gw = self.gateway()

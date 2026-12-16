@@ -20,8 +20,9 @@ const TextId kNames[Ui::kPageCount] = {T_PHONE_ENGINE,       T_PHONE_FUEL_AIR, T
                                        T_PHONE_IGNITION,     T_PHONE_TRANSMISSION, T_PHONE_MORE,
                                        T_PHONE_CONNECTION};
 
-// The page's own values, always listed (a dash while there is none).
-const int kEngineChannels[] = {kBoost, kBoostTarget, kLambda, kLambdaTarget, kTiming};
+// The page's own values, always listed (a dash while there is none); ENGINE
+// ends with its third gauge's (engine_third).
+const int kEngineChannels[] = {kBoost, kBoostTarget, kLambda, kLambdaTarget};
 const int kFuelChannels[] = {kRpm, kRail, kMaf, kThrottle, kLoad, kBoostTarget};
 const int kTempChannels[] = {kCoolant, kOil, kIntakeAir, kChargeAir, kAmbient}; // + temperatures_last
 const int kDpfChannels[] = {kDpfLoad,        kDpfRegen, kDpfDelta, kDpfInTemp,
@@ -112,7 +113,8 @@ int page_channels(int page, bool diesel, const Sample *samples, int *out, int ma
     int n = 0;
     switch (page) {
     case Ui::kEngine:
-        return add_all(out, n, max, kEngineChannels, sizeof(kEngineChannels) / sizeof(int));
+        n = add_all(out, n, max, kEngineChannels, sizeof(kEngineChannels) / sizeof(int));
+        return add(out, n, max, engine_third(samples, diesel));
     case Ui::kFuelAir:
         return add_all(out, n, max, kFuelChannels, sizeof(kFuelChannels) / sizeof(int));
     case Ui::kTemperatures:

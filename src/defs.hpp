@@ -4,7 +4,7 @@
 // user in a CSV file sent to the application's files folder. Each line reads
 // one value from an ECU's data identifier:
 //
-//   id,label,unit,ecu,did,pos,type,mul,div,add,min,max
+//   id,label,unit,ecu,did,pos,type,mul,div,add,min,max[,rate]
 //   corr1,,,12,XXXX,1,s8,0.375,1,0,,
 //
 // value = raw * mul / div + add, raw being the big-endian integer of `type`
@@ -13,9 +13,13 @@
 // A built-in id (channels.cpp: boost, map, lambda, timing, corr1-corr8,
 // oil_pressure, ...) replaces that channel's standard source and must give its
 // canonical unit (kPa, degrees Celsius, lambda, degrees); label, unit, min
-// and max are then optional. Any other id adds a custom channel (at most 8),
-// shown as read with its own label and unit. No BMW data is shipped: the
-// identifiers and scalings are the user's (README, "Definition files").
+// and max are then optional. `boost_target_abs` is boost_target given as an
+// absolute pressure (kPa): the outside air's is taken off (the DME's
+// barometric pressure, 101.3 kPa until it gave one). Any other id adds a
+// custom channel (at most 8), shown as read with its own label and unit.
+// `rate`: `fast` read every cycle, `slow` in turn with the others; empty, a
+// built-in value's own rate, slow for a custom one. No BMW data is shipped:
+// the identifiers and scalings are the user's (README, "Definition files").
 #ifndef GAUGES_DEFS_HPP
 #define GAUGES_DEFS_HPP
 
@@ -31,6 +35,8 @@ struct Definition {
     uint8_t pos;  // 1-based
     uint8_t size; // 1, 2 or 4 bytes
     bool is_signed;
+    bool fast;       // read every cycle, else in turn
+    bool minus_baro; // an absolute pressure: the outside air's taken off
     float mul, div, add;
 };
 

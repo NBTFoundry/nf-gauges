@@ -144,9 +144,9 @@ struct ChannelInfo {
 const ChannelInfo &channel_info(int channel);
 /* The channel whose key is `key` (built-in or custom), or -1. */
 int channel_by_key(const char *key);
-/* A custom channel's label and unit text (from a definition file). */
+/* A custom channel's label, unit text and rate (from a definition file). */
 void set_custom(int channel, const char *key, const char *label, const char *unit, float min,
-                float max);
+                float max, bool fast);
 const char *custom_unit(int channel);
 bool custom_used(int channel);
 void clear_custom();
@@ -195,6 +195,12 @@ int more_channels(const Sample *samples, int *out, int max);
 /* TEMPERATURES' last tile: the catalyst, or the exhaust gas when only that
  * has a value (most diesels give no catalyst temperature). */
 int temperatures_last(const Sample *samples);
+/* ENGINE's third gauge: the timing; on a diesel that gives none (most DDEs
+ * have no injection timing), the particulate filter's load, else the oil. */
+int engine_third(const Sample *samples, bool diesel);
+/* A channel's range on a gauge or a tile's bar: channel_info()'s, but on a
+ * diesel lambda from 1 to 4 (a diesel runs lean: 1.5 to 4 and more). */
+void channel_range(int channel, bool diesel, float *min, float *max);
 
 /* Whether a sample is current: valid and set less than `max_age_ms` ago, or
  * less than its own hold time when that is longer. */

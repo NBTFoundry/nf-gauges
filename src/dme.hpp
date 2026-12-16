@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 // Reads the engine computer (DME, address 0x12) through the car's gateway, as
 // a diagnostic tester does over an ENET cable, from the head unit's own link
-// to the gateway. Read-only: ReadDataByIdentifier (0x22) and a dynamically
-// defined identifier (0x2C, 0xF300, cleared when done) that batches the fast
-// values into one request, as BMW's own STATUS_BLOCK_LESEN job does; OBD mode
-// 01 (0x01, six PIDs a request) for a DME without the standard identifiers.
-// Values go to the Store; the screen shows the state.
+// to the gateway. Read-only: ReadDataByIdentifier (0x22) and dynamically
+// defined identifiers (0x2C, 0xF300 and up, cleared when done) that batch the
+// fast values into a few requests, as BMW's own STATUS_BLOCK_LESEN job does;
+// OBD mode 01 (0x01, six PIDs a request) for a DME without the standard
+// identifiers. Values go to the Store; the screen shows the state.
 #ifndef GAUGES_DME_HPP
 #define GAUGES_DME_HPP
 
 #include <pthread.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "channels.hpp"
@@ -38,6 +39,22 @@ struct DmeStatus {
     char error[192];    // the last problem
     char searched[160]; // the addresses the last search asked
 };
+
+enum {
+    kDmeMaxBatches = 8,     // dynamically defined identifiers, F300 to F307
+    kDmeBatchEntries = 20,  // values in one
+    kDmeBatchBytes = 64,    // record bytes in one
+    kDmeTunnelRequest = 16, // the longest request NBT Manager's MOST tunnel carries
+};
+
+/* The dynamically defined identifiers for the fast values, `sizes` their
+ * record bytes in order: each definition request (2C 01 F3xx, then four
+ * bytes a value) at most `request_max` bytes (0: no limit), each identifier
+ * at most kDmeBatchEntries values and kDmeBatchBytes bytes, at most
+ * kDmeMaxBatches of them. `batch[i]`: value i's identifier (0 for F300, ...),
+ * -1 when it is read on its own (no room, or it would be alone). Returns how
+ * many identifiers. */
+int dme_batches(const uint8_t *sizes, int count, size_t request_max, int *batch);
 
 const char *dme_state_text(DmeStatus::State state);
 /* "" while not known, else ", the car's gateway" or ", the MOST link". */

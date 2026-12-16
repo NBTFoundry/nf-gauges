@@ -478,11 +478,12 @@ void build_gauge(Gauge &gg, lv_obj_t *parent, int x, int y, int size, int channe
 // The gauge's range in display units, its ticks and labels.
 void configure_gauge(Gauge &gg) {
     const ChannelInfo &info = channel_info(gg.channel);
-    float hi = info.max;
+    float lo = 0, hi = 0;
+    channel_range(gg.channel, g.diesel, &lo, &hi);
     if (gg.channel == kBoost) {
         hi = g.boost_max;
     }
-    float a = to_display(gg.channel, info.min, g.units);
+    float a = to_display(gg.channel, lo, g.units);
     float b = to_display(gg.channel, hi, g.units);
     if (a > b) {
         const float t = a;
@@ -507,6 +508,17 @@ void configure_gauge(Gauge &gg) {
     gg.a0 = gg.a1 = gg.t0 = -1;
     gg.text[0] = gg.peak_text[0] = gg.unit_text[0] = '\0';
     lv_label_set_text(gg.unit, "");
+}
+
+// Another value on a gauge: its name, its range; the arc starts again.
+void set_gauge_channel(Gauge &gg, int channel) {
+    if (gg.channel == channel) {
+        return;
+    }
+    gg.channel = channel;
+    gg.has_shown = false;
+    lv_label_set_text(gg.name, channel_name(channel));
+    configure_gauge(gg);
 }
 
 void update_gauge(Gauge &gg, const UiInput &in) {
@@ -655,11 +667,12 @@ void update_tile(Tile &t, const UiInput &in) {
         text[0] = '\0';
     }
     set_text(t.peak, t.peak_text, sizeof(t.peak_text), text);
-    const ChannelInfo &info = channel_info(t.channel);
+    float lo = 0, hi = 1;
+    channel_range(t.channel, g.diesel, &lo, &hi);
     if (lv_obj_is_hidden(t.bar) != state) {
         lv_obj_set_hidden(t.bar, state);
     }
-    const int bar = ok ? static_cast<int>(1000.0f * clampf((s.value - info.min) / (info.max - info.min), 0, 1)) : 0;
+    const int bar = ok ? static_cast<int>(1000.0f * clampf((s.value - lo) / (hi - lo), 0, 1)) : 0;
     if (bar != t.bar_value) {
         t.bar_value = bar;
         lv_bar_set_value(t.bar, bar, LV_ANIM_OFF);
@@ -825,6 +838,15 @@ bool diesel_seen(const UiInput &in) {
 
 const char *page_title(int page) {
     return tr(page == Ui::kIgnition && g.diesel ? T_PAGE_DPF : kPageNames[page]);
+}
+
+// A diesel: DPF in place of IGNITION, lambda's diesel range.
+void show_diesel() {
+    lv_obj_set_hidden(g.ign_box, g.diesel);
+    lv_obj_set_hidden(g.dpf_box, !g.diesel);
+    for (int i = 0; i < kGauges; ++i) {
+        configure_gauge(g.gauges[i]);
+    }
 }
 
 // --- TRANSMISSION: the car from above, the gear, torque and power ---
@@ -1701,7 +1723,8 @@ void show_notice(const char *text, uint64_t now_ms) {
 
 } // namespace
 
-Ui::Ui() : page_(kEngine), built_(false), configured_(false), last_slow_ms_(0) {}
+Ui::Ui()
+    : page_(kEngine), built_(false), built_once_(false), configured_(false), last_slow_ms_(0) {}
 
 Ui::~Ui() {
     release();
@@ -1713,7 +1736,14 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
     const Units units = g.units;
     const float boost_max = g.boost_max;
     const bool keep = configured_;
+    // Screens built again (a window made anew) keep what was seen: the
+    // torque and power curves (only the controller's push or the phone's
+    // Reset peaks forget them) and that the car is a diesel.
+    const bool again = built_once_;
+    const Dyno dyno = g.tm.dyno;
+    const bool diesel = again && g.diesel;
     memset(&g, 0, sizeof(g));
+    g.diesel = diesel;
     g.width = width;
     g.height = height;
     g.bar_h = height / 11;
@@ -1771,7 +1801,8 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
     g.dpf_box = plain(g.pages[kIgnition]);
     lv_obj_set_size(g.dpf_box, width, content);
     build_dpf(g.dpf_box, gap, y, d);
-    lv_obj_set_hidden(g.dpf_box, true);
+    lv_obj_set_hidden(g.ign_box, g.diesel);
+    lv_obj_set_hidden(g.dpf_box, !g.diesel);
     // TRANSMISSION: the car.
     build_transmission(g.pages[kTransmission]);
     g.tm.drivetrain = drivetrain;
@@ -1785,7 +1816,18 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
         set_tile_channel(g.tiles[g.more_first + i], -1);
     }
     build_info(g.pages[kConnection]);
-    built_ = true;
+    if (again) {
+        g.tm.dyno = dyno;
+        g.tm.dyno_dirty = true;
+        int speeds = 0;
+        for (int i = 0; i < kDynoBins; ++i) {
+            speeds += g.tm.dyno.torque(i) >= 0 ? 1 : 0;
+        }
+        if (speeds) {
+            nbt::app::log_info("ui: torque and power curves kept (%d speeds)", speeds);
+        }
+    }
+    built_ = built_once_ = true;
     configure(g.units, g.boost_max);
     show_page(page_);
     return true;
@@ -1881,17 +1923,23 @@ void Ui::update(const UiInput &in) {
     }
     if (!g.diesel && diesel_seen(in)) {
         g.diesel = true;
-        lv_obj_set_hidden(g.ign_box, true);
-        lv_obj_set_hidden(g.dpf_box, false);
+        show_diesel();
         lv_label_set_text(g.title, page_title(page_));
         nbt::app::log_info("ui: a diesel: DPF in place of IGNITION");
     }
     switch (page_) {
-    case kEngine:
+    case kEngine: {
+        // The third: the timing, on a diesel without one the filter or the oil.
+        const int third = engine_third(in.samples, g.diesel);
+        if (third != g.gauges[2].channel) {
+            set_gauge_channel(g.gauges[2], third);
+            nbt::app::log_info("ui: ENGINE's third gauge: %s", channel_info(third).label);
+        }
         for (int i = 0; i < 3; ++i) {
             update_gauge(g.gauges[i], in);
         }
         break;
+    }
     case kIgnition:
         if (g.diesel) {
             update_dpf(in);

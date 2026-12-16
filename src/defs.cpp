@@ -12,7 +12,15 @@
 namespace gauges {
 namespace {
 
-enum { kFields = 12, kFieldSize = 32 };
+enum { kFields = 13, kFieldSize = 32 };
+
+// Built-in values a definition may give as an absolute pressure.
+const struct {
+    const char *key;
+    int channel;
+} kAbsolute[] = {
+    {"boost_target_abs", kBoostTarget},
+};
 
 void add_error(DefinitionSet *set, const char *name, int line, const char *what) {
     if (set->error_count < DefinitionSet::kMaxErrors) {
@@ -150,7 +158,8 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
         char f[kFields][kFieldSize];
         int count = 0;
         if (!split(line, len, f, &count) || count < 8) {
-            add_error(set, name, line_no, "expected id,label,unit,ecu,did,pos,type,mul[,div,add,min,max]");
+            add_error(set, name, line_no,
+                      "expected id,label,unit,ecu,did,pos,type,mul[,div,add,min,max,rate]");
             continue;
         }
         for (int i = count; i < kFields; ++i) {
@@ -198,7 +207,17 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
             add_error(set, name, line_no, "mul, div, add: numbers, div not 0");
             continue;
         }
+        if (f[12][0] && strcmp(f[12], "fast") != 0 && strcmp(f[12], "slow") != 0) {
+            add_error(set, name, line_no, "rate: fast, slow or empty");
+            continue;
+        }
         int channel = channel_by_key(f[0]);
+        for (size_t i = 0; channel < 0 && i < sizeof(kAbsolute) / sizeof(kAbsolute[0]); ++i) {
+            if (!strcmp(f[0], kAbsolute[i].key)) {
+                channel = kAbsolute[i].channel;
+                d.minus_baro = true;
+            }
+        }
         if (derived_channel(channel)) {
             add_error(set, name, line_no, "slip comes from the wheel speeds (wheel_fl...)");
             continue;
@@ -217,13 +236,16 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
             add_error(set, name, line_no, "min, max: numbers, max above min");
             continue;
         }
+        // Custom values in turn unless the line says fast: each read every
+        // cycle slows every other value down.
+        d.fast = f[12][0] ? f[12][0] == 'f' : built_in && channel_info(channel).fast;
         if (!built_in) {
             channel = next_custom();
             if (channel < 0) {
                 add_error(set, name, line_no, "too many custom values (8)");
                 continue;
             }
-            set_custom(channel, f[0], f[1][0] ? f[1] : f[0], f[2], min, max);
+            set_custom(channel, f[0], f[1][0] ? f[1] : f[0], f[2], min, max, d.fast);
         }
         d.channel = channel;
         d.ecu = static_cast<uint8_t>(ecu);

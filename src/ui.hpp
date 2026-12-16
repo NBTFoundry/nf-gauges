@@ -3,7 +3,8 @@
 // nbt::ui::Surface) in NBT Manager's theme, language and fonts: a top bar
 // (page name, page dots, where the data comes from), then one page at a
 // time:
-//   ENGINE        boost, lambda and timing as round gauges
+//   ENGINE        boost, lambda and timing as round gauges (on a diesel
+//                 without timing: the particulate filter's load, or the oil)
 //   FUEL & AIR    rpm, rail pressure, air mass, throttle, load, boost target
 //   TEMPERATURES  coolant, oil, intake air, charge air, ambient, catalyst
 //   IGNITION      timing and the per-cylinder corrections; on a diesel DPF:
@@ -64,8 +65,8 @@ public:
     ~Ui();
     /* Builds every page on `screen`, `width` x `height` pixels, in the
      * theme and language set (nbt::ui::set_theme, set_language, use_fonts):
-     * again whenever the screen was made anew. The page, the units and the
-     * drivetrain stay. */
+     * again whenever the screen was made anew. The page, the units, the
+     * drivetrain, the torque and power curves and a diesel seen stay. */
     bool init(lv_obj_t *screen, int width, int height);
     /* Forgets the pages (before their screen goes away). */
     void release();
@@ -91,7 +92,7 @@ private:
     Ui &operator=(const Ui &);
 
     int page_;
-    bool built_, configured_;
+    bool built_, built_once_, configured_;
     uint64_t last_slow_ms_;
 };
 

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Unit tests: HSFZ framing and identification, the OBD formulas and plan,
-// definition files, units, the store's source priority, iDrive's JSON, wheel
-// slip, the particulate filter's values.
+// definition files, the DME's batches, units, the store's source priority,
+// iDrive's JSON, wheel slip, the particulate filter's values, a diesel's
+// gauges.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,7 @@
 #include "car_art.hpp"
 #include "channels.hpp"
 #include "defs.hpp"
+#include "dme.hpp"
 #include "dyno.hpp"
 #include "hsfz.hpp"
 #include "hsfz_link.hpp"
@@ -579,6 +581,10 @@ void test_definitions() {
     CHECK(wg == kCustom1 && custom_used(wg));
     CHECK(!strcmp(channel_info(wg).label, "WASTEGATE") && !strcmp(custom_unit(wg), "%"));
     CHECK(set->defs[2].channel == wg && set->defs[2].pos == 3);
+    // Without a rate: a built-in value's own (both fast here), a custom one
+    // in turn.
+    CHECK(set->defs[0].fast && set->defs[1].fast && !set->defs[2].fast && !channel_info(wg).fast);
+    CHECK(!set->defs[0].minus_baro && !set->defs[1].minus_baro);
 
     float v = 0;
     const uint8_t corr[] = {0xFC}; // -4 * 0.375
@@ -599,7 +605,96 @@ void test_definitions() {
     CHECK_NEAR(v, -2.0, 1e-6);
     definitions_clear(set);
     CHECK(!custom_used(kCustom1) && channel_by_key("wastegate") == -1);
+
+    // The rate column (13th, optional) and the boost target as an absolute
+    // pressure.
+    const char rated[] = "id,label,unit,ecu,did,pos,type,mul,div,add,min,max,rate\n"
+                         "boost_target_abs,,,12,5A30,1,u16,1,100,0,,\n"
+                         "timing,,,12,4C01,1,s8,0.5,1,0,,,slow\n"
+                         "knock,Knock,,12,4C02,1,u8,1,1,0,0,10,fast\n"
+                         "egt,EGT,C,12,4C03,1,u16,1,10,-40,0,1000\n"
+                         "duty,Duty,%,12,4C07,1,u8,1,1,0,0,100,slow\n"
+                         "x2,,,12,4C04,1,u8,1,1,0,0,1,sometimes\n"
+                         "boost_target,,,12,4C05,1,u16,1,100,0,,\n"
+                         "y2,,,12,4C06,1,u8,1,1,0,0,1,fast,more\n";
+    CHECK(definitions_parse(set, "rated.csv", rated, strlen(rated)) == 5);
+    CHECK(set->error_count == 3);
+    CHECK(strstr(set->errors[0], "line 7: rate: fast, slow or empty") != NULL);
+    CHECK(strstr(set->errors[1], "line 8: id defined twice") != NULL);
+    CHECK(strstr(set->errors[2], "line 9: expected") != NULL);
+    CHECK(set->defs[0].channel == kBoostTarget && set->defs[0].minus_baro && set->defs[0].fast);
+    CHECK(set->defs[1].channel == kTiming && !set->defs[1].fast && !set->defs[1].minus_baro);
+    const int knock = channel_by_key("knock"), egt = channel_by_key("egt");
+    const int duty = channel_by_key("duty");
+    CHECK(set->defs[2].channel == knock && set->defs[2].fast && channel_info(knock).fast);
+    CHECK(set->defs[3].channel == egt && !set->defs[3].fast && !channel_info(egt).fast);
+    CHECK(set->defs[4].channel == duty && !set->defs[4].fast);
+    CHECK(channel_by_key("boost_target_abs") == -1); // not a channel of its own
+    const uint8_t abs_rec[] = {0x46, 0x50}; // 18000 / 100 = 180 kPa absolute
+    CHECK(definition_value(set->defs[0], abs_rec, 2, &v));
+    CHECK_NEAR(v, 180.0, 1e-3); // the DME takes the outside air's off (dme.cpp)
+    definitions_clear(set);
     delete set;
+}
+
+void test_batches() {
+    int batch[32];
+    // Through the gateway: one identifier for the lot.
+    const uint8_t five[] = {1, 2, 1, 2, 4};
+    CHECK(dme_batches(five, 5, 0, batch) == 1);
+    CHECK(batch[0] == 0 && batch[1] == 0 && batch[2] == 0 && batch[3] == 0 && batch[4] == 0);
+    // Through NBT Manager's MOST tunnel (16 bytes a request): three values a
+    // definition, 2c 01 f3xx and four bytes each.
+    CHECK(dme_batches(five, 5, kDmeTunnelRequest, batch) == 2);
+    CHECK(batch[0] == 0 && batch[1] == 0 && batch[2] == 0 && batch[3] == 1 && batch[4] == 1);
+    // One left alone is read on its own.
+    const uint8_t seven[] = {1, 1, 1, 1, 1, 1, 1};
+    CHECK(dme_batches(seven, 7, kDmeTunnelRequest, batch) == 2);
+    CHECK(batch[5] == 1 && batch[6] == -1);
+    // 64 bytes at most each: a value goes to the first with room; one alone
+    // in its identifier is read on its own and the others renumbered.
+    const uint8_t large[] = {40, 30, 20, 4};
+    CHECK(dme_batches(large, 4, 0, batch) == 1);
+    CHECK(batch[0] == 0 && batch[1] == -1 && batch[2] == 0 && batch[3] == 0);
+    const uint8_t spread[] = {60, 60, 2, 2, 3};
+    CHECK(dme_batches(spread, 5, 0, batch) == 2);
+    CHECK(batch[0] == 0 && batch[1] == 1 && batch[2] == 0 && batch[3] == 0 && batch[4] == 1);
+    // Too short for two values: none.
+    CHECK(dme_batches(five, 5, 11, batch) == 0);
+    CHECK(batch[0] == -1 && batch[4] == -1);
+    // Twenty values an identifier, eight identifiers at most.
+    uint8_t ones[32];
+    memset(ones, 1, sizeof(ones));
+    CHECK(dme_batches(ones, 25, 0, batch) == 2);
+    CHECK(batch[19] == 0 && batch[20] == 1 && batch[24] == 1);
+    CHECK(dme_batches(ones, 30, kDmeTunnelRequest, batch) == kDmeMaxBatches);
+    CHECK(batch[23] == kDmeMaxBatches - 1 && batch[24] == -1 && batch[29] == -1);
+    CHECK(dme_batches(ones, 0, 0, batch) == 0);
+}
+
+void test_diesel_gauges() {
+    Sample samples[kChannelCount];
+    memset(samples, 0, sizeof(samples));
+    // ENGINE's third gauge: the timing, on a diesel without one the
+    // particulate filter's load, else the oil.
+    CHECK(engine_third(samples, false) == kTiming);
+    CHECK(engine_third(samples, true) == kOil);
+    samples[kDpfLoad].valid = true;
+    CHECK(engine_third(samples, true) == kDpfLoad);
+    CHECK(engine_third(samples, false) == kTiming);
+    samples[kTiming].valid = true; // a DDE with injection timing (0x5D)
+    CHECK(engine_third(samples, true) == kTiming);
+    // Lambda's range: a diesel runs lean.
+    float lo = 0, hi = 0;
+    channel_range(kLambda, false, &lo, &hi);
+    CHECK_NEAR(lo, 0.7, 1e-6);
+    CHECK_NEAR(hi, 1.3, 1e-6);
+    channel_range(kLambda, true, &lo, &hi);
+    CHECK(lo == 1.0f && hi == 4.0f);
+    channel_range(kLambdaTarget, true, &lo, &hi);
+    CHECK(lo == 1.0f && hi == 4.0f);
+    channel_range(kBoost, true, &lo, &hi);
+    CHECK(lo == channel_info(kBoost).min && hi == channel_info(kBoost).max);
 }
 
 void test_units() {
@@ -951,7 +1046,13 @@ void test_phone_page() {
     memset(samples, 0, sizeof(samples));
     int out[16];
     // The page's own values always, cylinders only with a value.
-    CHECK(page_channels(Ui::kEngine, false, samples, out, 16) == 5 && out[0] == kBoost);
+    CHECK(page_channels(Ui::kEngine, false, samples, out, 16) == 5 && out[0] == kBoost &&
+          out[4] == kTiming);
+    // A diesel without timing: the oil, the filter's load once it has one.
+    CHECK(page_channels(Ui::kEngine, true, samples, out, 16) == 5 && out[4] == kOil);
+    samples[kDpfLoad].valid = true;
+    CHECK(page_channels(Ui::kEngine, true, samples, out, 16) == 5 && out[4] == kDpfLoad);
+    samples[kDpfLoad].valid = false;
     CHECK(page_channels(Ui::kIgnition, false, samples, out, 16) == 1 && out[0] == kTiming);
     samples[kCorr1 + 2].valid = true;
     CHECK(page_channels(Ui::kIgnition, false, samples, out, 16) == 2 && out[1] == kCorr1 + 2);
@@ -1028,6 +1129,8 @@ int main() {
     test_obd_diesel();
     test_obd_rail_lambda_nox();
     test_definitions();
+    test_batches();
+    test_diesel_gauges();
     test_units();
     test_store();
     test_json();

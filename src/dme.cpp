@@ -24,8 +24,6 @@ const char kKnownGateway[] = "169.254.21.3";
 enum {
     kMaxItems = 96, // the standard values a DME may give and a definition file's
     kDynamicDid = 0xF300,
-    kMaxBatchEntries = 20,
-    kMaxBatchBytes = 64,
     kRequestTimeoutMs = 500,
     kMinCycleMs = 40, // at most 25 fast cycles a second
     kMaxMisses = 3,   // another ECU's unanswered reads before its value is left out (a
@@ -44,7 +42,8 @@ struct Item {
     int def;      // a definition's index, or -1
     uint8_t size; // its bytes in a batched read
     bool fast;
-    bool batched;
+    int batch;    // its dynamically defined identifier (0: F300), or -1
+    bool batched; // that identifier is defined: read with it
     bool dead;
     bool seen;   // answered at least once (logged)
     bool useful; // a standard value: gave a channel no PID before it gives
@@ -80,6 +79,41 @@ struct timespec deadline_ms(unsigned ms) {
 }
 
 } // namespace
+
+int dme_batches(const uint8_t *sizes, int count, size_t request_max, int *batch) {
+    int per = kDmeBatchEntries;
+    if (request_max) {
+        const int fit = request_max >= 4 ? static_cast<int>((request_max - 4) / 4) : 0;
+        per = fit < per ? fit : per;
+    }
+    int entries[kDmeMaxBatches], bytes[kDmeMaxBatches];
+    memset(entries, 0, sizeof(entries));
+    memset(bytes, 0, sizeof(bytes));
+    // Each value in the first identifier with room for it.
+    for (int i = 0; i < count; ++i) {
+        batch[i] = -1;
+        for (int b = 0; per >= 2 && b < kDmeMaxBatches; ++b) {
+            if (entries[b] < per && bytes[b] + sizes[i] <= kDmeBatchBytes) {
+                batch[i] = b;
+                ++entries[b];
+                bytes[b] += sizes[i];
+                break;
+            }
+        }
+    }
+    // An identifier for one value saves no request: that value is read on
+    // its own, and the others numbered from F300 on.
+    int number[kDmeMaxBatches], total = 0;
+    for (int b = 0; b < kDmeMaxBatches; ++b) {
+        number[b] = entries[b] >= 2 ? total++ : -1;
+    }
+    for (int i = 0; i < count; ++i) {
+        if (batch[i] >= 0) {
+            batch[i] = number[batch[i]];
+        }
+    }
+    return total;
+}
 
 const char *dme_state_text(DmeStatus::State state) {
     switch (state) {
@@ -219,10 +253,11 @@ public:
                bool *stop, bool *enabled, bool *debug, uint32_t *generation, DmeStatus *status)
         : store_(store), diag_(diag), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
           debug_(debug), generation_(generation), status_(status), tester_index_(0),
-          item_count_(0), batch_count_(0), batch_bytes_(0), baro_(kStandardAtmosphere),
+          item_count_(0), batch_total_(0), batch_limit_(0), baro_(kStandardAtmosphere),
           reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
           hold_ms_(Store::kStaleMs) {
         memset(def_channel_, 0, sizeof(def_channel_));
+        memset(batches_, 0, sizeof(batches_));
         // NBT Manager's diagnostics (bridge 1.8 `diag`) when it grants them;
         // otherwise our own tester connection to the gateway.
         manager_ = diag_->init();
@@ -433,10 +468,8 @@ public:
             return;
         }
         const bool ok = identify() && plan() && poll();
-        if (batch_count_ > 0) {
-            clear_batch(true);
-            batch_count_ = 0;
-        }
+        clear_batches(true);
+        batch_total_ = 0;
         link_.close();
         store_->drop(kDme);
         if (!ok && !stopping()) {
@@ -711,6 +744,7 @@ private:
         it.def = def;
         it.size = size;
         it.fast = fast;
+        it.batch = -1;
         it.batched = it.dead = it.seen = it.useful = false;
         it.misses = 0;
     }
@@ -737,7 +771,7 @@ private:
         }
         for (int i = 0; i < defs_.count; ++i) {
             const Definition &d = defs_.defs[i];
-            add(d.ecu, d.did, 0, i, d.size, channel_info(d.channel).fast);
+            add(d.ecu, d.did, 0, i, d.size, d.fast);
         }
         if (!item_count_) {
             state(DmeStatus::kWaiting,
@@ -766,7 +800,7 @@ private:
             pause(10000);
             return false;
         }
-        define_batch();
+        plan_batches(now);
         log_plan();
         return true;
     }
@@ -805,19 +839,68 @@ private:
                            fast[0] ? fast : "none", slow[0] ? slow : "none");
     }
 
-    // One dynamically defined identifier with the fast values of the DME.
-    void define_batch() {
-        batch_count_ = batch_bytes_ = 0;
-        if (!wanted()) {
-            return;
+    // The longest request the way to the DME carries: NBT Manager's MOST
+    // tunnel 16 bytes (a longer one gets no route); 0 for no limit.
+    size_t request_limit() const {
+        return manager_ && path_ == DmeStatus::kPathMost ? static_cast<size_t>(kDmeTunnelRequest)
+                                                         : 0;
+    }
+
+    static uint16_t batch_did(int b) {
+        return static_cast<uint16_t>(kDynamicDid + b);
+    }
+
+    // The DME's fast values in dynamically defined identifiers, each
+    // definition as long as the way to the DME carries; defined at once.
+    void plan_batches(uint64_t now) {
+        clear_batches();
+        uint8_t sizes[kMaxItems] = {0};
+        int index[kMaxItems], batch[kMaxItems], n = 0;
+        for (int i = 0; i < item_count_; ++i) {
+            Item &it = items_[i];
+            it.batch = -1;
+            if (it.fast && !it.dead && it.ecu == kDmeAddress && !(mode01_ && it.pid)) {
+                sizes[n] = it.size;
+                index[n++] = i;
+            }
         }
-        uint8_t req[4 + 4 * kMaxBatchEntries] = {0x2C, 0x01, kDynamicDid >> 8, kDynamicDid & 0xFF};
+        batch_limit_ = request_limit();
+        batch_total_ = dme_batches(sizes, n, batch_limit_, batch);
+        memset(batches_, 0, sizeof(batches_));
+        for (int k = 0; k < n; ++k) {
+            if (batch[k] >= 0) {
+                Item &it = items_[index[k]];
+                it.batch = batch[k];
+                ++batches_[it.batch].count;
+                batches_[it.batch].bytes += it.size;
+            }
+        }
+        define_batches(now);
+    }
+
+    // Defines, in order, the identifiers not defined whose time has come;
+    // one that fails stops the round (a DME refusing one likely refuses the
+    // next), the others wait for it.
+    void define_batches(uint64_t now) {
+        for (int b = 0; b < batch_total_ && wanted(); ++b) {
+            const Batch &bt = batches_[b];
+            if (bt.defined) {
+                continue;
+            }
+            if (bt.retry_ms > now || !define_batch(b, now)) {
+                break;
+            }
+        }
+    }
+
+    bool define_batch(int b, uint64_t now) {
+        const uint16_t did = batch_did(b);
+        uint8_t req[4 + 4 * kDmeBatchEntries] = {0x2C, 0x01, static_cast<uint8_t>(did >> 8),
+                                                 static_cast<uint8_t>(did)};
         size_t len = 4;
-        int entries[kMaxBatchEntries];
-        for (int i = 0; i < item_count_ && batch_count_ < kMaxBatchEntries; ++i) {
+        for (int i = 0; i < item_count_; ++i) {
             const Item &it = items_[i];
-            if (!it.fast || it.dead || it.ecu != kDmeAddress || (mode01_ && it.pid) ||
-                batch_bytes_ + it.size > kMaxBatchBytes) {
+            if (it.batch != b) {
                 continue;
             }
             const uint8_t pos = it.def >= 0 ? defs_.defs[it.def].pos : 1;
@@ -825,40 +908,93 @@ private:
             req[len++] = static_cast<uint8_t>(it.did);
             req[len++] = pos;
             req[len++] = it.size;
-            entries[batch_count_++] = i;
-            batch_bytes_ += it.size;
         }
-        if (batch_count_ < 2) {
-            batch_count_ = 0;
-            return;
-        }
-        clear_batch();
+        clear_batch(b);
         uint8_t answer[512];
         size_t n = 0;
         const HsfzLink::Result r = ask(kDmeAddress, req, len, answer, &n);
         uint8_t service = 0, nrc = 0;
         if (r != HsfzLink::kOk || uds_negative(answer, n, &service, &nrc) || n < 2 ||
             answer[0] != 0x6C) {
-            nbt::app::log_info("dme: no batched reading (2c 01 f300: %s); one request per value",
-                               r != HsfzLink::kOk ? "no answer" : nrc ? uds_nrc_text(nrc) : "unexpected answer");
-            batch_count_ = 0;
-            return;
+            // Through NBT Manager, no route: it does not pass this request on
+            // (its MOST tunnel, a request too long).
+            const char *why = r == HsfzLink::kTimeout              ? "no answer"
+                              : r != HsfzLink::kOk && manager_ && no_route_
+                                  ? "NBT Manager does not pass it on"
+                              : r != HsfzLink::kOk                 ? error()
+                              : nrc                                ? uds_nrc_text(nrc)
+                                                                   : "unexpected answer";
+            const unsigned wait = batch_failed(b, now);
+            nbt::app::log_info("dme: no batched reading (2c 01 %04x: %s); one request per value, "
+                               "again in %u s",
+                               did, why, wait);
+            return false;
         }
-        for (int i = 0; i < batch_count_; ++i) {
-            items_[entries[i]].batched = true;
+        Batch &bt = batches_[b];
+        bt.defined = true;
+        for (int i = 0; i < item_count_; ++i) {
+            if (items_[i].batch == b) {
+                items_[i].batched = true;
+            }
         }
-        nbt::app::log_info("dme: %d fast values in one read (f300, %d bytes)", batch_count_,
-                           batch_bytes_);
+        batched_status();
+        nbt::app::log_info("dme: %d fast values in one read (%04x, %d bytes)", bt.count, did,
+                           bt.bytes);
+        return true;
     }
 
-    void clear_batch(bool allow_stopping = false) {
+    // An identifier the DME refused to define or to read: its values are
+    // read one by one until it is defined again, after 2 s, 4 s... a minute
+    // at most. Returns the seconds until then.
+    unsigned batch_failed(int b, uint64_t now) {
+        Batch &bt = batches_[b];
+        bt.defined = false;
+        if (bt.failures < 16) {
+            ++bt.failures;
+        }
+        uint64_t wait = static_cast<uint64_t>(2000) << (bt.failures - 1);
+        wait = wait > 60000 ? 60000 : wait;
+        bt.retry_ms = now + wait;
+        for (int i = 0; i < item_count_; ++i) {
+            if (items_[i].batch == b) {
+                items_[i].batched = false;
+            }
+        }
+        batched_status();
+        return static_cast<unsigned>(wait / 1000);
+    }
+
+    void batched_status() {
+        bool any = false;
+        for (int b = 0; b < batch_total_; ++b) {
+            any = any || batches_[b].defined;
+        }
+        update([&](DmeStatus *s) { s->batched = any; });
+    }
+
+    void clear_batch(int b, bool allow_stopping = false) {
         if (!manager_ && !link_.is_open()) {
             return;
         }
-        const uint8_t req[4] = {0x2C, 0x03, kDynamicDid >> 8, kDynamicDid & 0xFF};
+        const uint16_t did = batch_did(b);
+        const uint8_t req[4] = {0x2C, 0x03, static_cast<uint8_t>(did >> 8),
+                                static_cast<uint8_t>(did)};
         uint8_t answer[64];
         size_t n = 0;
         ask(kDmeAddress, req, sizeof(req), answer, &n, allow_stopping);
+    }
+
+    // Clears the identifiers the DME has; their values are read one by one.
+    void clear_batches(bool allow_stopping = false) {
+        for (int b = 0; b < batch_total_; ++b) {
+            if (batches_[b].defined) {
+                clear_batch(b, allow_stopping);
+                batches_[b].defined = false;
+            }
+        }
+        for (int i = 0; i < item_count_; ++i) {
+            items_[i].batched = false;
+        }
     }
 
     // A standard value's answer; returns how many of its values are its own
@@ -981,6 +1117,9 @@ private:
         }
         float value = 0;
         if (definition_value(d, record, size, &value)) {
+            if (d.minus_baro) {
+                value -= baro_; // given absolute: relative to the outside air
+            }
             put(d.channel, value, now);
         }
     }
@@ -1023,31 +1162,42 @@ private:
         return r;
     }
 
-    HsfzLink::Result read_batch(uint64_t now) {
-        uint8_t record[512], nrc = 0;
-        size_t n = 0;
-        const HsfzLink::Result r = read(kDmeAddress, kDynamicDid, record, &n, &nrc);
-        if (r != HsfzLink::kOk) {
-            return r;
-        }
-        if (nrc || n != static_cast<size_t>(batch_bytes_)) {
-            nbt::app::log_info("dme: batched read failed (%s, %u bytes): one request per value",
-                               nrc ? uds_nrc_text(nrc) : "size", static_cast<unsigned>(n));
+    // The defined identifiers, each in one request. One the DME refuses or
+    // answers with another length is defined again later.
+    HsfzLink::Result read_batches(uint64_t now) {
+        for (int b = 0; b < batch_total_; ++b) {
+            Batch &bt = batches_[b];
+            if (!bt.defined) {
+                continue;
+            }
+            uint8_t record[512], nrc = 0;
+            size_t n = 0;
+            const HsfzLink::Result r = read(kDmeAddress, batch_did(b), record, &n, &nrc);
+            if (r != HsfzLink::kOk) {
+                return r;
+            }
+            if (nrc == 0x21) {
+                continue; // busy: next cycle
+            }
+            if (nrc || n != static_cast<size_t>(bt.bytes)) {
+                const unsigned wait = batch_failed(b, now);
+                nbt::app::log_info("dme: batched read failed (%04x: %s, %u bytes): one request "
+                                   "per value, again in %u s",
+                                   batch_did(b), nrc ? uds_nrc_text(nrc) : "size",
+                                   static_cast<unsigned>(n), wait);
+                continue;
+            }
+            bt.failures = 0;
+            size_t at = 0;
             for (int i = 0; i < item_count_; ++i) {
-                items_[i].batched = false;
-            }
-            batch_count_ = 0;
-            return r;
-        }
-        size_t at = 0;
-        for (int i = 0; i < item_count_; ++i) {
-            Item &it = items_[i];
-            if (it.batched) {
-                store_item(it, record + at, it.size, true, now);
-                at += it.size;
+                Item &it = items_[i];
+                if (it.batch == b) {
+                    store_item(it, record + at, it.size, true, now);
+                    at += it.size;
+                }
             }
         }
-        return r;
+        return HsfzLink::kOk;
     }
 
     // Mode 01: the fast standard values, up to six PIDs a request.
@@ -1166,10 +1316,8 @@ private:
     bool poll() {
         state(DmeStatus::kRunning);
         slow_turn_ms_ = 0;
-        update([&](DmeStatus *s) {
-            s->batched = batch_count_ > 0;
-            s->error[0] = '\0';
-        });
+        update([&](DmeStatus *s) { s->error[0] = '\0'; });
+        batched_status();
         int timeouts = 0;
         float rate = 0;
         uint64_t last_cycle = now_ms();
@@ -1183,10 +1331,16 @@ private:
                 return true;
             }
             const uint64_t start = now_ms();
-            HsfzLink::Result r = HsfzLink::kOk;
-            if (batch_count_) {
-                r = read_batch(start);
+            // NBT Manager took another way to the car (its MOST tunnel
+            // carries shorter requests): the batches again for it; else
+            // those refused before, once their time has come.
+            if (batch_limit_ != request_limit()) {
+                nbt::app::log_info("dme: the way to the DME changed: batches planned again");
+                plan_batches(start);
+            } else {
+                define_batches(start);
             }
+            HsfzLink::Result r = read_batches(start);
             if (r == HsfzLink::kOk && mode01_ && multi_pid_) {
                 r = read_pid_groups(start);
             }
@@ -1277,7 +1431,15 @@ private:
     ObdOwners owners_;      // which standard value gives each channel
     Item items_[kMaxItems];
     int item_count_;
-    int batch_count_, batch_bytes_;
+    struct Batch {
+        int count, bytes;  // values, record bytes
+        bool defined;      // the DME has it: read every cycle
+        int failures;      // definitions or reads that failed in a row
+        uint64_t retry_ms; // not defined again before
+    };
+    Batch batches_[kDmeMaxBatches];
+    int batch_total_;
+    size_t batch_limit_; // the request length the batches were planned for (0: any)
     float baro_, reference_torque_;
     unsigned slow_next_;
     uint64_t slow_turn_ms_; // when the slow values' last turn ended; 0: none yet

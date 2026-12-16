@@ -3,7 +3,8 @@
 UDP (as on 6811) and diagnostic requests on TCP (as on 6801) the way the car's
 gateway and a DME do: an acknowledgement echoing each request, then the ECU's
 answer; an alive check after connecting; dynamically defined identifiers
-(2C 01/03 F300); OBD mode 01 (01 PID..., up to six); negative answers for what
+(2C 01/03 F300-F3FF; `forget_after` reads of them, the DME forgets them once,
+as after a reset); OBD mode 01 (01 PID..., up to six); negative answers for what
 it does not know. `uds_obd=False` is a DME without the standard identifiers
 22 F4xx; `multi=False` one that answers only the first PID of a mode 01
 request; `omit` PIDs it answers alone but leaves out of several-PID answers;
@@ -136,7 +137,8 @@ class Engine:
         } if self.diesel else {})
 
     def defined(self):
-        return {0x4A10: bytes([0xFC]), 0x5A20: bytes([0, 0, 0x80, 0x00])}
+        return {0x4A10: bytes([0xFC]), 0x5A20: bytes([0, 0, 0x80, 0x00]),
+                0x5A30: struct.pack(">H", 18000)}  # boost target, 180.00 kPa absolute
 
 
 class FakeGateway:
@@ -144,7 +146,8 @@ class FakeGateway:
     NOX_COLD = bytes([0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00])
 
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
-                 uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0):
+                 uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0,
+                 forget_after=None):
         self.engine = Engine(diesel, diesel01, diesel01b)
         self.nox_cold = nox_cold  # 0x83's answers before its sensor is ready
         self.refuse_tester = refuse_tester
@@ -154,7 +157,8 @@ class FakeGateway:
         self.requests = []          # (tester, target, uds bytes)
         self.alive_replies = []     # payloads of 0x13 frames
         self.testers = []           # tester addresses seen per connection
-        self.dynamic = []           # [(did, pos, size)]
+        self.dynamic = {}           # F3xx -> [(did, pos, size)]
+        self.forget_after = forget_after  # reads of them before they are forgotten (once)
         self.connections = 0
         self.tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -250,19 +254,20 @@ class FakeGateway:
         if target != DME:
             return None  # no such ECU in this car: nobody answers
         sid = uds[0]
-        if sid == 0x2C and len(uds) >= 4 and uds[2:4] == b"\xf3\x00":
+        if sid == 0x2C and len(uds) >= 4 and uds[2] == 0xF3:
+            did = uds[2] << 8 | uds[3]
             if not self.batch:
                 return bytes([0x7F, 0x2C, 0x31])
             if uds[1] == 0x03:
-                self.dynamic = []
-                return b"\x6c\x03\xf3\x00"
+                self.dynamic.pop(did, None)
+                return b"\x6c\x03" + uds[2:4]
             if uds[1] == 0x01:
                 entries = uds[4:]
                 dynamic = [struct.unpack(">HBB", entries[i : i + 4]) for i in range(0, len(entries), 4)]
                 if any(self.record(src) is None for src, _, _ in dynamic):
                     return bytes([0x7F, 0x2C, 0x31])
-                self.dynamic = dynamic
-                return b"\x6c\x01\xf3\x00"
+                self.dynamic[did] = dynamic
+                return b"\x6c\x01" + uds[2:4]
         if sid == 0x01 and 2 <= len(uds) <= 7:
             out = b""
             for pid in uds[1:]:
@@ -297,9 +302,15 @@ class FakeGateway:
             return self.pid(did & 0xFF) if self.uds_obd else None
         if did in self.engine.defined():
             return self.engine.defined()[did]
-        if did == 0xF300 and self.dynamic:
+        if did in self.dynamic:
+            if self.forget_after is not None:
+                self.forget_after -= 1
+                if self.forget_after < 0:
+                    self.forget_after = None
+                    self.dynamic = {}
+                    return None
             out = b""
-            for src, pos, size in self.dynamic:
+            for src, pos, size in self.dynamic[did]:
                 rec = self.record(src) or b""
                 out += rec[pos - 1 : pos - 1 + size].ljust(size, b"\0")
             return out
