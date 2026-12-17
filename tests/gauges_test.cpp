@@ -766,6 +766,11 @@ void test_json() {
     CHECK(json_number("{\"RPMSpeed\":812}", "RPMSpeed", &v) && v == 812);
     CHECK(json_number("{\"temperatureExterior\":-3.5}", "temperatureExterior", &v) && v == -3.5);
     CHECK(!json_number("{\"RPMSpeed\":812}", "RPM", &v));
+    // The battery's charge from car data: % only, 255 is "not available".
+    float soc = 0;
+    CHECK(json_number("{\"battery\":82}", "battery", &v) && car_data_value(kBatterySoc, v, &soc) &&
+          soc == 82);
+    CHECK(!car_data_value(kBatterySoc, 255, &soc) && !car_data_value(kBatterySoc, 65535, &soc));
     CHECK(!json_number("{\"a\":\"x\"}", "a", &v));
 }
 

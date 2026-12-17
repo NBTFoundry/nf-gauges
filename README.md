@@ -91,7 +91,8 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
   ECU it does not reach is left out, the DME's values go on. The CONNECTION
   page and the phone page say which of the two answered.
 - **iDrive car data**: rpm, temperatures, torque, speed, acceleration, steering,
-  gear, drive mode. Fills in when the DME is not reachable.
+  gear, drive mode, the battery's charge. Fills in when the DME is not
+  reachable.
 - **Demo**: a simulated drive.
 
 ## Settings
@@ -128,7 +129,8 @@ boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
   absolute pressure in kPa: the DME's barometric pressure is taken off
   (101.3 kPa until the DME gives one).
 - `battery_soc`: BATTERY CHARGE on MORE, after BATTERY: the 12 V battery's
-  state of charge in %, as the DME's battery sensor reports it.
+  state of charge in %. iDrive's car data gives it on most cars; a line here
+  takes its place.
 
 No BMW data is included: identifiers and scalings are
 in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by

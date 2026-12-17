@@ -21,6 +21,7 @@ const char *const kCarDataNames[] = {
     "driving.steeringWheel",     // {"steeringWheel":{"angle":%1.1f,"speed":%1.1f,"error":%d}}
     "driving.gear",              // {"gear":%d}
     "driving.mode",              // {"mode":%d}
+    "sensors.battery",           // {"battery":%hu}
 };
 const size_t kCarDataNameCount = sizeof(kCarDataNames) / sizeof(kCarDataNames[0]);
 
@@ -83,6 +84,9 @@ bool car_data_value(int channel, double raw, float *out) {
     case kAmbient:
         low = -60.0, high = 80.0;
         break;
+    case kBatterySoc:
+        low = 0.0, high = 100.0; // 255 or 65535 when not available
+        break;
     default:
         break;
     }
@@ -116,6 +120,9 @@ int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms) {
         // N, R, P, then the gears; the driving experience control's mode.
         {"driving.gear", "gear", kGear},
         {"driving.mode", "mode", kDriveMode},
+        // The 12 V battery's charge, % (BatteryChargeStatus; AAIdrive shows
+        // it on a B47 diesel). A definition file's battery_soc goes first.
+        {"sensors.battery", "battery", kBatterySoc},
     };
     static uint64_t sequences[sizeof(kMap) / sizeof(kMap[0])];
     int fresh_values = 0;
