@@ -345,6 +345,28 @@ class GatewayTest(unittest.TestCase):
         defined = [uds for _, _, uds in gw.requests if uds[:2] == b"\x2c\x01"][-1]
         self.assertIn(b"\x5a\x30\x01\x02", defined)
 
+    def test_battery_charge_on_more(self):
+        # battery_soc: no PID gives it; a definition file's value on MORE.
+        (self.files / "dme.csv").write_text("battery_soc,,,12,5A40,1,u8,1,1,0,,\n")
+        gw = self.gateway()
+        page = self.tmp / "phone"
+        page.write_bytes(b"")
+        (self.data / "page").write_text("5\n")  # MORE
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_BRIDGE_CAPS": "show,companion", "NBT_COMPANION_FD": "11",
+               "NBT_COMPANION_EVENTS": str(self.tmp / "events")}
+        app = App(env, page=page)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"definitions: dme\.csv: 1 values")
+        deadline = time.monotonic() + 10
+        while "text\tBATTERY CHARGE: 82 %\n" not in page.read_text():
+            if time.monotonic() > deadline:
+                raise AssertionError(page.read_text())
+            time.sleep(0.05)
+        self.assertEqual(app.stop(), 0)
+
     def test_wheel_speeds_from_another_ecu_and_one_that_never_answers(self):
         (self.files / "chassis.csv").write_text(
             "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"

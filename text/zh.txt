@@ -85,6 +85,7 @@ exhaust = 排气
 egr = EGR
 egr_temp = EGR 温度
 nox = NOX
+battery_charge = 蓄电池电量
 cylinder = {1} 缸
 
 # The particulate filter's regeneration.

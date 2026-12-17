@@ -83,6 +83,7 @@ enum TextId {
   T_EGR,
   T_EGR_TEMP,
   T_NOX,
+  T_BATTERY_CHARGE,
   T_CYLINDER,
   T_REGEN_OFF,
   T_REGEN_ON,

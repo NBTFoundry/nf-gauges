@@ -138,7 +138,8 @@ class Engine:
 
     def defined(self):
         return {0x4A10: bytes([0xFC]), 0x5A20: bytes([0, 0, 0x80, 0x00]),
-                0x5A30: struct.pack(">H", 18000)}  # boost target, 180.00 kPa absolute
+                0x5A30: struct.pack(">H", 18000),  # boost target, 180.00 kPa absolute
+                0x5A40: bytes([82])}  # the battery's charge, 82 %
 
 
 class FakeGateway:

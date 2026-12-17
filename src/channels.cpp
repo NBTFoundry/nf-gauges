@@ -24,8 +24,8 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"rail", "RAIL PRESSURE", kQHighPressure, 0, 25000, NONE, NONE, 0, true},
     {"fuel_low", "FUEL SUPPLY", kQPressure, 0, 800, NONE, NONE, 0, false},
     {"oil_pressure", "OIL PRESSURE", kQPressure, 0, 800, NONE, NONE, 0, false},
-    {"coolant", "COOLANT", kQTemperature, 40, 130, 115, 122, 40, false},
-    {"oil", "OIL", kQTemperature, 40, 160, 130, 140, 40, false},
+    {"coolant", "COOLANT", kQTemperature, 40, 140, 118, 125, 40, false},
+    {"oil", "OIL", kQTemperature, 40, 160, 140, 150, 40, false},
     {"intake_air", "INTAKE AIR", kQTemperature, -20, 80, 50, 65, -20, false},
     {"charge_air", "CHARGE AIR", kQTemperature, -20, 100, 60, 75, -20, false},
     {"ambient", "AMBIENT", kQTemperature, -30, 50, NONE, NONE, -30, false},
@@ -74,6 +74,7 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"egr", "EGR", kQPercent, 0, 100, NONE, NONE, 0, false},
     {"egr_temp", "EGR TEMP", kQTemperature, 0, 250, NONE, NONE, 0, false},
     {"nox", "NOX", kQPpm, 0, 1500, NONE, NONE, 0, false},
+    {"battery_soc", "BATTERY CHARGE", kQPercent, 0, 100, NONE, NONE, 0, false},
 };
 #undef NONE
 
@@ -242,7 +243,7 @@ Sample Store::get(int channel) const {
 }
 
 namespace {
-const int kMoreOrder[] = {kSpeed,    kTorque,       kVoltage, kOilPressure, kFuelLow,  kExhaust,
+const int kMoreOrder[] = {kSpeed,    kTorque,       kVoltage, kBatterySoc, kOilPressure, kFuelLow,  kExhaust,
                           kEgr,      kEgrTemp,      kNox,     kLambdaTarget, kMap,      kBaro,
                           kTrimShort, kTrimLong,    kPedal,   kCatalyst};
 } // namespace

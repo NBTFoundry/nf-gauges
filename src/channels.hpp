@@ -105,6 +105,9 @@ enum Channel {
     kEgr,     // % the EGR valve is open
     kEgrTemp, // the recirculated gas, degrees Celsius
     kNox,     // NOx, the first sensor reported, ppm
+    // The 12 V battery's state of charge, %: definition files only (no SAE
+    // J1979 PID gives it), on MORE after the voltage.
+    kBatterySoc,
     kCorr1, // per-cylinder ignition corrections (degrees, negative = retard)
     kCorr8 = kCorr1 + 7,
     kCustom1, // channels a definition file adds

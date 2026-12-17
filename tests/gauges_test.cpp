@@ -1078,6 +1078,16 @@ void test_phone_page() {
           out[4] == kCatalyst);
     samples[kExhaust].valid = samples[kEgr].valid = samples[kNox].valid = false;
     samples[kCatalyst].valid = false;
+    // The battery's charge (definition files) right after its voltage.
+    samples[kBatterySoc].valid = true;
+    CHECK(channel_by_key("battery_soc") == kBatterySoc);
+    CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 2 && out[0] == kVoltage &&
+          out[1] == kBatterySoc);
+    samples[kBatterySoc].valid = false;
+    // Coolant and oil: a BMW in ECO holds 108-112 C, oil runs to ~150 C.
+    CHECK(channel_info(kCoolant).warn == 118 && channel_info(kCoolant).danger == 125 &&
+          channel_info(kCoolant).max == 140);
+    CHECK(channel_info(kOil).warn == 140 && channel_info(kOil).danger == 150);
     // Names, both ways; IGNITION is DPF on a diesel.
     CHECK(!strcmp(phone_page_name(Ui::kFuelAir, false), "Fuel & air"));
     CHECK(!strcmp(phone_page_name(Ui::kIgnition, true), "DPF"));

@@ -85,6 +85,7 @@ exhaust = ABGAS
 egr = AGR
 egr_temp = AGR-TEMP.
 nox = NOX
+battery_charge = BATTERIELADUNG
 cylinder = ZYL {1}
 
 # The particulate filter's regeneration.

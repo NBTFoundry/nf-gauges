@@ -127,6 +127,8 @@ boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
 - `boost_target_abs`: BOOST TARGET (relative, as on the boost gauge) from an
   absolute pressure in kPa: the DME's barometric pressure is taken off
   (101.3 kPa until the DME gives one).
+- `battery_soc`: BATTERY CHARGE on MORE, after BATTERY: the 12 V battery's
+  state of charge in %, as the DME's battery sensor reports it.
 
 No BMW data is included: identifiers and scalings are
 in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by

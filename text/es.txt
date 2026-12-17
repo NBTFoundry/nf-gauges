@@ -85,6 +85,7 @@ exhaust = ESCAPE
 egr = EGR
 egr_temp = TEMP. EGR
 nox = NOX
+battery_charge = CARGA BATERÍA
 cylinder = CIL {1}
 
 # The particulate filter's regeneration.
