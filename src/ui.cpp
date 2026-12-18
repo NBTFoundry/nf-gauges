@@ -11,6 +11,7 @@
 #include "nbt/app/log.hpp"
 #include "nbt/ui/draw.hpp"
 #include "nbt/ui/fonts.hpp"
+#include "nbt/ui/motion.hpp"
 #include "nbt/ui/text.hpp"
 #include "nbt/ui/theme.hpp"
 #include "dyno.hpp"
@@ -42,7 +43,9 @@ const uint32_t kTreadLit = 0x3A4757;
 
 const int kSweep = 270;    // a gauge's arc, degrees
 const int kRotation = 135; // where it starts (LVGL: 0 = 3 o'clock, clockwise)
-const uint64_t kNoticeMs = 1500;
+// A notice's stay, its way in and out and its rise, as the kit's own notice.
+const uint64_t kNoticeMs = 1500, kNoticeInMs = 160, kNoticeOutMs = 220;
+const int kNoticeRise = 10;
 
 const TextId kPageNames[Ui::kPageCount] = {T_PAGE_ENGINE,       T_PAGE_FUEL_AIR, T_PAGE_TEMPERATURES,
                                            T_PAGE_IGNITION,     T_PAGE_TRANSMISSION, T_PAGE_MORE,
@@ -172,7 +175,8 @@ struct State {
     uint32_t status_colour;
     char info_text[2048];
     lv_obj_t *notice; // a toast over everything, until notice_until
-    uint64_t notice_until;
+    uint64_t notice_since, notice_until;
+    int notice_shown; // how much of it shows, 0-256: it comes up and fades
 };
 
 State g;
@@ -1710,6 +1714,26 @@ void hide_notice() {
     }
 }
 
+// The notice comes up into place and fades as it leaves, as the kit's own does;
+// at once with Animations off.
+void move_notice(uint64_t now_ms) {
+    const uint64_t age = now_ms > g.notice_since ? now_ms - g.notice_since : 0;
+    const uint64_t left = g.notice_until > now_ms ? g.notice_until - now_ms : 0;
+    int shown = 256;
+    if (nbt::ui::motion() && age < kNoticeInMs) {
+        const int rest = 256 - static_cast<int>(age * 256u / kNoticeInMs);
+        shown = 256 - rest * rest / 256 * rest / 256;
+    } else if (nbt::ui::motion() && left < kNoticeOutMs) {
+        shown = static_cast<int>(left * 256u / kNoticeOutMs);
+    }
+    if (!g.notice || shown == g.notice_shown) {
+        return;
+    }
+    g.notice_shown = shown;
+    lv_obj_set_style_opa(g.notice, static_cast<lv_opa_t>(shown * 255 / 256), 0);
+    lv_obj_set_style_translate_y(g.notice, (256 - shown) * draw::px(kNoticeRise) / 256, 0);
+}
+
 void show_notice(const char *text, uint64_t now_ms) {
     hide_notice();
     g.notice = plain(g.screen);
@@ -1718,7 +1742,10 @@ void show_notice(const char *text, uint64_t now_ms) {
         hide_notice();
         return;
     }
+    g.notice_since = now_ms;
     g.notice_until = now_ms + kNoticeMs;
+    g.notice_shown = -1;
+    move_notice(now_ms);
 }
 
 } // namespace
@@ -1921,6 +1948,7 @@ void Ui::update(const UiInput &in) {
     if (g.notice && in.now_ms >= g.notice_until) {
         hide_notice();
     }
+    move_notice(in.now_ms);
     if (!g.diesel && diesel_seen(in)) {
         g.diesel = true;
         show_diesel();
