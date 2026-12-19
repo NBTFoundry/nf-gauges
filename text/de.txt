@@ -119,7 +119,7 @@ right = R
 slip = SCHLUPF {1}
 tyre = REIFEN {1}
 no_wheel_speeds = KEINE RADDREHZAHLEN
-transmission_note = Raddrehzahlen (DSC), Verteilung (Verteilergetriebe) und Getriebe: aus einer Definitionsdatei, siehe README.
+transmission_note = Raddrehzahlen: vom DSC, wenn es antwortet. Verteilung, Getriebe: aus einer Definitionsdatei, siehe README.
 
 # CONNECTION: where the values come from.
 info_source = QUELLE
@@ -142,7 +142,7 @@ info_searched = GESUCHT
 info_car_data = IDRIVE-FAHRZEUGDATEN
 info_version = VERSION
 source_auto = automatisch (DME, dann iDrive-Fahrzeugdaten)
-source_dme = nur DME
+source_dme = DME für den Motor, iDrive-Fahrzeugdaten für den Rest
 source_car_data = nur iDrive-Fahrzeugdaten
 source_demo = Demo
 dme_off = aus

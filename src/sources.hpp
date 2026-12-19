@@ -32,8 +32,11 @@ bool json_number(const char *text, const char *key, double *out);
 bool car_data_value(int channel, double raw, float *out);
 
 /* Reads the car data granted to the application into the store; returns how
- * many values were new. */
-int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms);
+ * many values were new. `engine`: also the values the DME gives (engine
+ * speed, temperatures, torque, pedal, speed); without, only those it never
+ * gives (gear, drive mode, steering, acceleration, battery charge): the data
+ * source "dme". */
+int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms, bool engine = true);
 
 /* A drive of 24 s, over and over: idle, a pull through two gears (with some
  * knock on two cylinders and wheelspin), lifting off, cruising through a bend.

@@ -289,12 +289,14 @@ int main(int argc, char **argv) {
             ui.reset_peaks(now);
             nbt::app::log_info("peaks reset");
         }
-        // The sources.
+        // The sources. "dme": the engine's values from the DME alone; what
+        // it never gives (gear, drive mode, steering, acceleration, battery
+        // charge) still from iDrive's car data.
         if (config.mode == gauges::kSourceDemo) {
             gauges::demo_values(now - start, store, now);
-        } else if (car_data && config.mode != gauges::kSourceDme && now - last_car >= 200) {
+        } else if (car_data && now - last_car >= 200) {
             last_car = now;
-            if (gauges::poll_car_data(car, store, now) > 0) {
+            if (gauges::poll_car_data(car, store, now, config.mode != gauges::kSourceDme) > 0) {
                 car_fresh_until = now + 5000;
             }
         }

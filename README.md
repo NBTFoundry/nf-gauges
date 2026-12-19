@@ -81,7 +81,8 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
   bitmaps list; of several giving one value, the best that answers. Diesels:
   rail pressure, lambda, injection timing, exhaust gas (TEMPERATURES, in place
   of the catalyst), EGR, NOx (once its sensor is warm) and the DPF when the
-  DME has them. Anything
+  DME has them. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
+  gives them) when it answers. Anything
   else from definition files. Through NBT
   Manager's diagnostics (bridge 1.8) for the ECUs the package declares (12,
   13, 18, 19, 29); on its own tester connection when they are not offered,
@@ -92,14 +93,15 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
   page and the phone page say which of the two answered.
 - **iDrive car data**: rpm, temperatures, torque, speed, acceleration, steering,
   gear, drive mode, the battery's charge. Fills in when the DME is not
-  reachable.
+  reachable. With the data source `dme`, only what the DME never gives:
+  gear, drive mode, steering, acceleration, the battery's charge.
 - **Demo**: a simulated drive.
 
 ## Settings
 
 | Setting | Choices |
 | --- | --- |
-| Data source | auto, dme, cardata, demo |
+| Data source | auto, dme (the engine's values from the DME alone), cardata, demo |
 | Units | metric, imperial |
 | Lambda as | lambda, afr |
 | Boost gauge top | 1 to 3 bar |
@@ -131,8 +133,10 @@ boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
 - `battery_soc`: BATTERY CHARGE on MORE, after BATTERY: the 12 V battery's
   state of charge in %. iDrive's car data gives it on most cars; a line here
   takes its place.
+- `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`: any of them replaces the
+  four built-in wheel speeds (DSC `DBE4`).
 
-No BMW data is included: identifiers and scalings are
+No BMW files are included: identifiers and scalings are
 in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by
 [bmw-unified-db](https://github.com/gediz/bmw-unified-db).
 

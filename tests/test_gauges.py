@@ -384,13 +384,65 @@ class GatewayTest(unittest.TestCase):
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         self.assertEqual(sum(1 for l in app.seen if "29 4d10 answers" in l), 1)
-        # The four speeds in one request each cycle; the absent ECU asked
-        # three times, then left alone; the batch only for the DME.
+        # The four speeds in one request each cycle (the file's: the built-in
+        # DBE4 never asked); the absent ECU asked three times, then left
+        # alone; the batch only for the DME.
         dsc = [uds for _, target, uds in gw.requests if target == 0x29]
         self.assertGreater(len(dsc), 5)
         self.assertEqual(set(dsc), {b"\x22\x4d\x10"})
         self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x19), 3)
         self.assertTrue(all(target == 0x12 for _, target, uds in gw.requests if uds[0] == 0x2C))
+
+    def test_built_in_wheel_speeds_and_the_gear_with_the_dme_alone(self):
+        # Data source "dme", no definition file: the DSC's wheel speeds
+        # (built in) and iDrive's gear, drive mode and steering on
+        # TRANSMISSION; iDrive's torque left out (the DME's engine values only).
+        gw = self.gateway(wheels=True)
+        cds = self.tmp / "cds"
+        cds.mkdir()
+        for name, value in (("driving.gear", '{"gear":7}'), ("driving.mode", '{"mode":2}'),
+                            ("driving.steeringWheel", '{"steeringWheel":{"angle":-12.0,"speed":0.0,"error":0}}'),
+                            ("engine.torque", '{"torque":250}')):
+            (cds / f"nbt-bridge1-cds-{name}").write_text(f"1 {value}\n")
+        page = self.tmp / "phone"
+        page.write_bytes(b"")
+        (self.data / "page").write_text("4\n")  # TRANSMISSION
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_SETTING_SOURCE": "dme", "NBT_CDS_DIR": str(cds),
+               "NBT_BRIDGE_CAPS": "show,companion", "NBT_COMPANION_FD": "11",
+               "NBT_COMPANION_EVENTS": str(self.tmp / "events")}
+        app = App(env, page=page)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"dme: 29 dbe4 answers: 13 88 13 88 15 7c 15 7c")
+        deadline = time.monotonic() + 10
+        wanted = ("text\tGEAR: D3\n", "text\tDRIVE MODE: COMFORT\n", "text\tFRONT LEFT: 50 km/h\n",
+                  "text\tREAR RIGHT: 55 km/h\n", "text\tSTEERING: -12")
+        while not all(w in page.read_text() for w in wanted):
+            if time.monotonic() > deadline:
+                raise AssertionError(page.read_text())
+            time.sleep(0.05)
+        self.assertNotIn("TORQUE", page.read_text())
+        self.assertIn("text\tValues from: DME ", page.read_text())
+        time.sleep(1.0)
+        self.assertEqual(app.stop(), 0)
+        # The four speeds in one request each cycle.
+        dsc = [uds for _, target, uds in gw.requests if target == 0x29]
+        self.assertGreater(len(dsc), 5)
+        self.assertEqual(set(dsc), {b"\x22\xdb\xe4"})
+
+    def test_built_in_wheel_speeds_a_dsc_that_refuses(self):
+        # The DSC refuses DBE4 (the built-in wheel speeds): asked once, left
+        # out, the DME read on.
+        gw = self.gateway()
+        app = self.start(gw, discover=False)
+        app.wait(r"dme: 29 dbe4 refused \(request out of range\): left out")
+        app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)")
+        time.sleep(1.0)
+        self.assertEqual(app.stop(), 0)
+        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x29), 1)
+        self.assertGreater(sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"), 10)
 
     def test_through_the_managers_diagnostics_when_granted(self):
         # The manager's side of NBT_DIAG_FD=10: requests to the ECUs of the

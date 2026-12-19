@@ -257,6 +257,42 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
     return added;
 }
 
+int definitions_add_built_in(DefinitionSet *set) {
+    // The DSC's wheel speeds, as an F36 gives them (issue 2).
+    static const struct {
+        int channel;
+        uint8_t pos;
+    } kWheels[] = {{kWheelFL, 1}, {kWheelFR, 3}, {kWheelRL, 5}, {kWheelRR, 7}};
+    const int count = static_cast<int>(sizeof(kWheels) / sizeof(kWheels[0]));
+    for (int i = 0; i < set->count; ++i) {
+        for (int k = 0; k < count; ++k) {
+            if (set->defs[i].channel == kWheels[k].channel) {
+                return 0;
+            }
+        }
+    }
+    if (set->count + count > DefinitionSet::kMax) {
+        return 0;
+    }
+    for (int k = 0; k < count; ++k) {
+        Definition d;
+        memset(&d, 0, sizeof(d));
+        d.channel = kWheels[k].channel;
+        d.ecu = 0x29;
+        d.did = 0xDBE4;
+        d.pos = kWheels[k].pos;
+        d.size = 2;
+        d.is_signed = true;
+        d.fast = channel_info(d.channel).fast;
+        d.built_in = true;
+        d.mul = 1.0f;
+        d.div = 100.0f;
+        d.add = 0.0f;
+        set->defs[set->count++] = d;
+    }
+    return count;
+}
+
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value) {
     const size_t start = def.pos - 1u;
     if (def.pos < 1 || start + def.size > size) {

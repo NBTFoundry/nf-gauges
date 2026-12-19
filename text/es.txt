@@ -119,7 +119,7 @@ right = D
 slip = DESLIZ. {1}
 tyre = NEUM. {1}
 no_wheel_speeds = SIN VELOCIDAD DE RUEDAS
-transmission_note = Ruedas (DSC), reparto (caja de transferencia) y cambio: de un archivo de definiciones, ver el README.
+transmission_note = Ruedas: del DSC, si responde. Reparto (caja de transferencia), cambio: archivo de definiciones, ver el README.
 
 # CONNECTION: where the values come from.
 info_source = FUENTE
@@ -142,7 +142,7 @@ info_searched = BUSCADO
 info_car_data = DATOS IDRIVE
 info_version = VERSIÓN
 source_auto = automática (DME, luego datos de iDrive)
-source_dme = solo DME
+source_dme = DME para el motor, datos de iDrive para el resto
 source_car_data = solo datos de iDrive
 source_demo = demo
 dme_off = apagada

@@ -18,8 +18,9 @@
 // barometric pressure, 101.3 kPa until it gave one). Any other id adds a
 // custom channel (at most 8), shown as read with its own label and unit.
 // `rate`: `fast` read every cycle, `slow` in turn with the others; empty, a
-// built-in value's own rate, slow for a custom one. No BMW data is shipped:
-// the identifiers and scalings are the user's (README, "Definition files").
+// built-in value's own rate, slow for a custom one. The identifiers and
+// scalings are the user's (README, "Definition files"), but for a few read
+// without a file (definitions_add_built_in).
 #ifndef GAUGES_DEFS_HPP
 #define GAUGES_DEFS_HPP
 
@@ -37,6 +38,7 @@ struct Definition {
     bool is_signed;
     bool fast;       // read every cycle, else in turn
     bool minus_baro; // an absolute pressure: the outside air's taken off
+    bool built_in;   // definitions_add_built_in's, not a file's
     float mul, div, add;
 };
 
@@ -54,6 +56,13 @@ void definitions_clear(DefinitionSet *set);
  * channels are registered as they come (channels.hpp set_custom). Returns
  * how many definitions it added. */
 int definitions_parse(DefinitionSet *set, const char *name, const char *text, size_t size);
+/* The values read without a definition file: the four wheel speeds from the
+ * DSC (29, DBE4: front left, front right, rear left, rear right, signed,
+ * 1/100 km/h; an F36's). A group is left out when the files give any of its
+ * values, so a file's own wheel speeds replace all four. An ECU that refuses
+ * or does not answer is left out as for a file's (dme.cpp). Returns how many
+ * it added (none without room). */
+int definitions_add_built_in(DefinitionSet *set);
 /* The value of `def` in a record (the bytes after the data identifier);
  * false when the record is too short. */
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value);

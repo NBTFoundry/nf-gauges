@@ -11,7 +11,8 @@ request; `omit` PIDs it answers alone but leaves out of several-PID answers;
 `diesel01` the PIDs a G31 520d (B47 diesel) answers in mode 01, with its
 answers, and a few more; `diesel01b` those another 520d's DDE lists (rail
 pressure from 0x6D, lambda from 0x8C), its NOx sensor not ready for the
-first `nox_cold` answers of 0x83.
+first `nox_cold` answers of 0x83. The DSC refuses DBE4 (the wheel speeds
+read without a definition file) unless `wheels`.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -148,8 +149,9 @@ class FakeGateway:
 
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
                  uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0,
-                 forget_after=None):
+                 forget_after=None, wheels=False):
         self.engine = Engine(diesel, diesel01, diesel01b)
+        self.wheels = wheels
         self.nox_cold = nox_cold  # 0x83's answers before its sensor is ready
         self.refuse_tester = refuse_tester
         self.batch = batch
@@ -251,6 +253,8 @@ class FakeGateway:
         if target == DSC:
             if uds == b"\x22\x4d\x10":  # FL, FR, RL, RR in 1/100 km/h
                 return b"\x62\x4d\x10" + struct.pack(">HHHH", 5000, 5000, 5500, 5500)
+            if uds == b"\x22\xdb\xe4" and self.wheels:  # the same, signed
+                return b"\x62\xdb\xe4" + struct.pack(">hhhh", 5000, 5000, 5500, 5500)
             return bytes([0x7F, uds[0], 0x31])
         if target != DME:
             return None  # no such ECU in this car: nobody answers

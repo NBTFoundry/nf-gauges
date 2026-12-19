@@ -5,7 +5,9 @@
 // gauges.
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "plot.hpp"
 #include "car_art.hpp"
@@ -17,6 +19,7 @@
 #include "hsfz_link.hpp"
 #include "obd.hpp"
 #include "names.hpp"
+#include "nbt/app/car_data.hpp"
 #include "nbt/ui/text.hpp"
 #include "phone_page.hpp"
 #include "sources.hpp"
@@ -857,6 +860,30 @@ void test_wheels() {
     CHECK(definitions_parse(set, "dsc.csv", csv, sizeof(csv) - 1) == 1);
     CHECK(set->count == 1 && set->defs[0].channel == kWheelFL && set->defs[0].ecu == 0x29);
     CHECK(set->error_count == 1 && strstr(set->errors[0], "wheel speeds"));
+    // A file's wheel speed: no built-in ones (all four replaced).
+    CHECK(definitions_add_built_in(set) == 0 && set->count == 1);
+    // Without: the DSC's DBE4, after the file's other values, signed, in
+    // 1/100 km/h, read every cycle.
+    memset(set, 0, sizeof(*set));
+    const char other[] = "corr1,,,12,4A10,1,s8,0.375,1,0,,\n";
+    CHECK(definitions_parse(set, "dme.csv", other, sizeof(other) - 1) == 1);
+    CHECK(definitions_add_built_in(set) == 4 && set->count == 5);
+    CHECK(!set->defs[0].built_in);
+    for (int i = 0; i < 4; ++i) {
+        const Definition &w = set->defs[1 + i];
+        CHECK(w.channel == kWheelFL + i && w.ecu == 0x29 && w.did == 0xDBE4 && w.pos == 1 + 2 * i);
+        CHECK(w.size == 2 && w.is_signed && w.fast && w.built_in && !w.minus_baro);
+    }
+    const uint8_t speeds[] = {0x13, 0x88, 0x13, 0x92, 0xEC, 0x78, 0x00, 0x00}; // 50, 50.1, -50, 0
+    float v = 0;
+    CHECK(definition_value(set->defs[1], speeds, sizeof(speeds), &v) && fabsf(v - 50.0f) < 1e-3f);
+    CHECK(definition_value(set->defs[2], speeds, sizeof(speeds), &v) && fabsf(v - 50.1f) < 1e-3f);
+    CHECK(definition_value(set->defs[3], speeds, sizeof(speeds), &v) && fabsf(v + 50.0f) < 1e-3f);
+    CHECK(!definition_value(set->defs[4], speeds, 7, &v)); // a shorter record: none
+    // No room: none.
+    memset(set, 0, sizeof(*set));
+    set->count = DefinitionSet::kMax - 3;
+    CHECK(definitions_add_built_in(set) == 0 && set->count == DefinitionSet::kMax - 3);
     delete set;
     // Acceleration in g.
     Units metric = {false, false};
@@ -895,6 +922,45 @@ void test_transmission() {
     CHECK(car_data_value(kRpm, 780.0, &v) && v == 780.0f);
     CHECK(car_data_value(kTorque, -45.0, &v) && v == -45.0f);
     CHECK(car_data_value(kPedal, 100.0, &v) && car_data_value(kSteering, -540.0, &v));
+    // The data source "dme": from iDrive only what the DME never gives (the
+    // gear, the drive mode...), not its engine values.
+    {
+        const char *tmp = getenv("TMPDIR");
+        char dir[256], path[384];
+        snprintf(dir, sizeof(dir), "%s/gauges-cds-XXXXXX", tmp && *tmp ? tmp : "/tmp");
+        CHECK(mkdtemp(dir) != NULL);
+        static const char *const kFiles[][2] = {
+            {"driving.gear", "1 {\"gear\":7}\n"},
+            {"driving.mode", "1 {\"mode\":5}\n"},
+            {"engine.RPMSpeed", "1 {\"RPMSpeed\":3000}\n"},
+            {"engine.torque", "1 {\"torque\":250}\n"},
+        };
+        for (size_t i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); ++i) {
+            snprintf(path, sizeof(path), "%s/nbt-bridge1-cds-%s", dir, kFiles[i][0]);
+            FILE *f = fopen(path, "w");
+            CHECK(f != NULL);
+            if (f) {
+                fputs(kFiles[i][1], f);
+                fclose(f);
+            }
+        }
+        setenv("NBT_CDS_DIR", dir, 1);
+        nbt::app::CarData car;
+        CHECK(car.init());
+        Store store;
+        CHECK(poll_car_data(car, &store, 1000, false) == 2);
+        CHECK(store.get(kGear).valid && store.get(kGear).value == 3 && store.get(kGear).source == kCarData);
+        CHECK(store.get(kDriveMode).valid && store.get(kDriveMode).value == 5);
+        CHECK(!store.get(kRpm).valid && !store.get(kTorque).valid);
+        poll_car_data(car, &store, 1200, true);
+        CHECK(store.get(kRpm).valid && store.get(kRpm).value == 3000 && store.get(kTorque).value == 250);
+        unsetenv("NBT_CDS_DIR");
+        for (size_t i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); ++i) {
+            snprintf(path, sizeof(path), "%s/nbt-bridge1-cds-%s", dir, kFiles[i][0]);
+            unlink(path);
+        }
+        rmdir(dir);
+    }
     // The car's image: opaque paint in the middle, clear in the corners, the
     // wheels' and gearbox's places within it.
     const CarGeometry geo = car_geometry(405);

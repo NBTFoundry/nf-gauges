@@ -97,36 +97,40 @@ bool car_data_value(int channel, double raw, float *out) {
     return true;
 }
 
-int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms) {
+int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms, bool engine) {
     struct Map {
         const char *name, *key;
         int channel;
+        bool engine; // the DME gives it too
     };
     // The temperatures as iDrive gives them (degrees Celsius, unconfirmed in
     // the car: README, "Car test").
     static const Map kMap[] = {
-        {"engine.RPMSpeed", "RPMSpeed", kRpm},
-        {"engine.temperature", "engine", kCoolant},
-        {"engine.temperature", "oil", kOil},
-        {"engine.torque", "torque", kTorque},
-        {"driving.acceleratorPedal", "position", kPedal},
-        {"driving.speedActual", "speedActual", kSpeed},
-        {"sensors.temperatureExterior", "temperatureExterior", kAmbient},
+        {"engine.RPMSpeed", "RPMSpeed", kRpm, true},
+        {"engine.temperature", "engine", kCoolant, true},
+        {"engine.temperature", "oil", kOil, true},
+        {"engine.torque", "torque", kTorque, true},
+        {"driving.acceleratorPedal", "position", kPedal, true},
+        {"driving.speedActual", "speedActual", kSpeed, true},
+        {"sensors.temperatureExterior", "temperatureExterior", kAmbient, true},
         // m/s2 and degrees as the car's bus carries them (unconfirmed in the
         // car: README, "Car test").
-        {"driving.acceleration", "lateral", kAccelLat},
-        {"driving.acceleration", "longitudinal", kAccelLong},
-        {"driving.steeringWheel", "angle", kSteering},
+        {"driving.acceleration", "lateral", kAccelLat, false},
+        {"driving.acceleration", "longitudinal", kAccelLong, false},
+        {"driving.steeringWheel", "angle", kSteering, false},
         // N, R, P, then the gears; the driving experience control's mode.
-        {"driving.gear", "gear", kGear},
-        {"driving.mode", "mode", kDriveMode},
+        {"driving.gear", "gear", kGear, false},
+        {"driving.mode", "mode", kDriveMode, false},
         // The 12 V battery's charge, % (BatteryChargeStatus; AAIdrive shows
         // it on a B47 diesel). A definition file's battery_soc goes first.
-        {"sensors.battery", "battery", kBatterySoc},
+        {"sensors.battery", "battery", kBatterySoc, false},
     };
     static uint64_t sequences[sizeof(kMap) / sizeof(kMap[0])];
     int fresh_values = 0;
     for (size_t i = 0; i < sizeof(kMap) / sizeof(kMap[0]); ++i) {
+        if (kMap[i].engine && !engine) {
+            continue;
+        }
         char value[256];
         uint64_t sequence = 0;
         double number = 0;

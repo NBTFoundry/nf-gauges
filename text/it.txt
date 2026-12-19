@@ -119,7 +119,7 @@ right = D
 slip = SLITT. {1}
 tyre = GOMMA {1}
 no_wheel_speeds = NESSUNA VELOCITÀ RUOTE
-transmission_note = Velocità ruote (DSC), ripartizione e cambio: da un file di definizioni, vedi il README.
+transmission_note = Velocità ruote: dal DSC, se risponde. Ripartizione e cambio: da un file di definizioni, vedi il README.
 
 # CONNECTION: where the values come from.
 info_source = FONTE
@@ -142,7 +142,7 @@ info_searched = CERCATO
 info_car_data = DATI IDRIVE
 info_version = VERSIONE
 source_auto = automatica (DME, poi dati iDrive)
-source_dme = solo DME
+source_dme = DME per il motore, dati iDrive per il resto
 source_car_data = solo dati iDrive
 source_demo = demo
 dme_off = spenta

@@ -437,6 +437,12 @@ public:
         return HsfzLink::kOk;
     }
 
+    // A definition file's value (the CONNECTION page counts them), not a
+    // standard or built-in one.
+    bool from_file(const Item &it) const {
+        return it.def >= 0 && !defs_.defs[it.def].built_in;
+    }
+
     // How the logs name an item's identifier: "f40c", or "01 0c" in mode 01.
     const char *item_name(const Item &it, char out[8]) const {
         if (mode01_ && it.pid) {
@@ -450,6 +456,7 @@ public:
     void run(const char *fixed_gateway, const char *extra, int diag_port,
              const DefinitionSet &defs) {
         defs_ = defs;
+        definitions_add_built_in(&defs_);
         memset(def_channel_, 0, sizeof(def_channel_));
         for (int i = 0; i < defs_.count; ++i) {
             def_channel_[defs_.defs[i].channel] = true;
@@ -773,7 +780,13 @@ private:
             const Definition &d = defs_.defs[i];
             add(d.ecu, d.did, 0, i, d.size, d.fast);
         }
-        if (!item_count_) {
+        // The built-in values come along with the DME's, never alone.
+        bool any = false;
+        for (int i = 0; i < item_count_ && !any; ++i) {
+            any = items_[i].def < 0 || from_file(items_[i]);
+        }
+        if (!any) {
+            item_count_ = 0;
             state(DmeStatus::kWaiting,
                   mode01_refused_
                       ? "nothing to read: no definition file; this DME's standard values need a "
@@ -1079,7 +1092,7 @@ private:
                                    : unreachable ? "NBT Manager has no route to this ECU"
                                    : manager_    ? "not in this package's diagnostics policy"
                                                  : "the gateway does not know this ECU");
-                if (it.def >= 0) {
+                if (from_file(it)) {
                     update([](DmeStatus *s) { ++s->defined_failed; });
                 }
             }
@@ -1098,7 +1111,7 @@ private:
                 char name[8];
                 nbt::app::log_info("dme: %02x %s answers: %s", it.ecu, item_name(it, name), text);
             }
-            if (it.def >= 0) {
+            if (from_file(it)) {
                 update([](DmeStatus *s) { ++s->defined_ok; });
             }
         }
@@ -1150,7 +1163,7 @@ private:
                 char name[8];
                 nbt::app::log_info("dme: %02x %s refused (%s): left out", it.ecu,
                                    item_name(it, name), uds_nrc_text(nrc));
-                if (it.def >= 0) {
+                if (from_file(it)) {
                     update([](DmeStatus *s) { ++s->defined_failed; });
                 }
                 continue;

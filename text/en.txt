@@ -119,7 +119,7 @@ right = R
 slip = SLIP {1}
 tyre = TYRE {1}
 no_wheel_speeds = NO WHEEL SPEEDS
-transmission_note = Wheel speeds (DSC), the split (transfer case) and the gearbox: from a definition file, see the README.
+transmission_note = Wheel speeds: the DSC's, if it answers. The split (transfer case) and gearbox: a definition file, see the README.
 
 # CONNECTION: where the values come from.
 info_source = SOURCE
@@ -142,7 +142,7 @@ info_searched = SEARCHED
 info_car_data = IDRIVE CAR DATA
 info_version = VERSION
 source_auto = automatic (DME, then iDrive car data)
-source_dme = DME only
+source_dme = DME for the engine, iDrive car data for the rest
 source_car_data = iDrive car data only
 source_demo = demo
 dme_off = off
