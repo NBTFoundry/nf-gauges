@@ -86,6 +86,8 @@ egr = EGR
 egr_temp = EGR 温度
 nox = NOX
 battery_charge = 蓄电池电量
+fuel_level = 剩余油量
+range = 续航里程
 cylinder = {1} 缸
 
 # The particulate filter's regeneration.

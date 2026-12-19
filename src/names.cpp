@@ -20,7 +20,7 @@ const TextId kNames[] = {
     T_TYRE_RR,       T_GEAR,         T_DRIVE_MODE,   T_GEARBOX_OIL,   T_FUEL_TYPE,     T_SOOT_LOAD,
     T_REGENERATION,  T_PRESSURE_DROP, T_FILTER_INLET, T_FILTER_OUTLET, T_REGEN_EVERY,  T_REGEN_EVERY,
     T_SINCE_REGEN,   T_SOOT_MASS,    T_ASH,          T_EXHAUST,       T_EGR,           T_EGR_TEMP,
-    T_NOX,           T_BATTERY_CHARGE,
+    T_NOX,           T_BATTERY_CHARGE, T_FUEL_LEVEL,  T_RANGE,
 };
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == kCorr1, "a name per built-in channel");
 

@@ -29,6 +29,7 @@ unit's own link? The CONNECTION page shows it.
 | B5 | The fourth page | A petrol car: **IGNITION** (timing gauge). A diesel: **DPF** (soot load gauge, REGENERATION, PRESSURE DROP, FILTER INLET/OUTLET...). Note which, and **take a photo** if DPF |
 | B6 | The fifth page, **TRANSMISSION** | The car drawn from above; GEAR shows **P** (and the drive mode, e.g. COMFORT); the four wheel speeds from the DSC (else `--` and a note about definition files); DRIVE: SET IT IN SETTINGS (Drivetrain: auto, no definition file); REAR-WHEEL DRIVE with Drivetrain: rwd |
 | B7 | Foot on the brake, the selector to **R**, **N**, **D**, back to **P** | GEAR follows: R, N, D1 (or S1 in Sport), P. If a letter is wrong, note what the selector was on |
+| B8 | The sixth page, **MORE** | FUEL LEVEL and RANGE close to the car's own (litres and km; gallons and miles in imperial) |
 
 ## C. Engine running (parked)
 

@@ -722,6 +722,14 @@ void test_units() {
     CHECK(!strcmp(unit_text(kBoost, imperial), "psi"));
     CHECK(!strcmp(unit_text(kLambda, metric), ""));
     CHECK(!strcmp(unit_text(kLambda, imperial), "AFR"));
+    // The fuel left: litres, or US gallons; the range: km or miles.
+    format_value(text, sizeof(text), kFuelLevel, 41.0f, true, metric);
+    CHECK(!strcmp(text, "41") && !strcmp(unit_text(kFuelLevel, metric), "l"));
+    format_value(text, sizeof(text), kFuelLevel, 41.0f, true, imperial);
+    CHECK(!strcmp(text, "10.8") && !strcmp(unit_text(kFuelLevel, imperial), "gal"));
+    format_value(text, sizeof(text), kRange, 522.0f, true, imperial);
+    CHECK(!strcmp(text, "324") && !strcmp(unit_text(kRange, imperial), "mi"));
+    CHECK(!strcmp(unit_text(kRange, metric), "km"));
 }
 
 void test_store() {
@@ -774,6 +782,13 @@ void test_json() {
     CHECK(json_number("{\"battery\":82}", "battery", &v) && car_data_value(kBatterySoc, v, &soc) &&
           soc == 82);
     CHECK(!car_data_value(kBatterySoc, 255, &soc) && !car_data_value(kBatterySoc, 65535, &soc));
+    // The fuel left and the range: 0 until the car gives them.
+    const char *fuel = "{\"fuel\":{\"range\":522,\"reserve\":0,\"tanklevel\":41}}";
+    float litres = 0, km = 0;
+    CHECK(json_number(fuel, "tanklevel", &v) && car_data_value(kFuelLevel, v, &litres) && litres == 41);
+    CHECK(json_number(fuel, "range", &v) && car_data_value(kRange, v, &km) && km == 522);
+    CHECK(!car_data_value(kFuelLevel, 0, &litres) && !car_data_value(kRange, 0, &km));
+    CHECK(!car_data_value(kFuelLevel, 65535, &litres) && !car_data_value(kRange, 65535, &km));
     CHECK(!json_number("{\"a\":\"x\"}", "a", &v));
 }
 
@@ -934,6 +949,7 @@ void test_transmission() {
             {"driving.mode", "1 {\"mode\":5}\n"},
             {"engine.RPMSpeed", "1 {\"RPMSpeed\":3000}\n"},
             {"engine.torque", "1 {\"torque\":250}\n"},
+            {"sensors.fuel", "1 {\"fuel\":{\"range\":522,\"reserve\":0,\"tanklevel\":41}}\n"},
         };
         for (size_t i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); ++i) {
             snprintf(path, sizeof(path), "%s/nbt-bridge1-cds-%s", dir, kFiles[i][0]);
@@ -948,9 +964,11 @@ void test_transmission() {
         nbt::app::CarData car;
         CHECK(car.init());
         Store store;
-        CHECK(poll_car_data(car, &store, 1000, false) == 2);
+        CHECK(poll_car_data(car, &store, 1000, false) == 4);
         CHECK(store.get(kGear).valid && store.get(kGear).value == 3 && store.get(kGear).source == kCarData);
         CHECK(store.get(kDriveMode).valid && store.get(kDriveMode).value == 5);
+        CHECK(store.get(kFuelLevel).valid && store.get(kFuelLevel).value == 41 &&
+              store.get(kRange).value == 522);
         CHECK(!store.get(kRpm).valid && !store.get(kTorque).valid);
         poll_car_data(car, &store, 1200, true);
         CHECK(store.get(kRpm).valid && store.get(kRpm).value == 3000 && store.get(kTorque).value == 250);
@@ -1154,7 +1172,12 @@ void test_phone_page() {
     CHECK(channel_by_key("battery_soc") == kBatterySoc);
     CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 2 && out[0] == kVoltage &&
           out[1] == kBatterySoc);
-    samples[kBatterySoc].valid = false;
+    // The fuel left and the range (car data) after the battery.
+    samples[kFuelLevel].valid = samples[kRange].valid = true;
+    CHECK(channel_by_key("fuel_level") == kFuelLevel && channel_by_key("range") == kRange);
+    CHECK(page_channels(Ui::kMore, false, samples, out, 16) == 4 && out[1] == kBatterySoc &&
+          out[2] == kFuelLevel && out[3] == kRange);
+    samples[kBatterySoc].valid = samples[kFuelLevel].valid = samples[kRange].valid = false;
     // Coolant and oil: a BMW in ECO holds 108-112 C, oil runs to ~150 C.
     CHECK(channel_info(kCoolant).warn == 118 && channel_info(kCoolant).danger == 125 &&
           channel_info(kCoolant).max == 140);

@@ -11,7 +11,7 @@
 namespace gauges {
 
 struct Units {
-    bool imperial; // psi and degrees Fahrenheit, mph
+    bool imperial; // psi, degrees Fahrenheit, mph, miles and US gallons
     bool afr;      // lambda as petrol air-fuel ratio (14.7 x lambda)
 };
 

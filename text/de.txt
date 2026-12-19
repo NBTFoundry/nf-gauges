@@ -86,6 +86,8 @@ egr = AGR
 egr_temp = AGR-TEMP.
 nox = NOX
 battery_charge = BATTERIELADUNG
+fuel_level = TANKINHALT
+range = REICHWEITE
 cylinder = ZYL {1}
 
 # The particulate filter's regeneration.

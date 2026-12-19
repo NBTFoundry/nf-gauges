@@ -86,6 +86,8 @@ egr = EGR
 egr_temp = TEMP. EGR
 nox = NOX
 battery_charge = CHARGE BATT.
+fuel_level = CARBURANT
+range = AUTONOMIE
 cylinder = CYL {1}
 
 # The particulate filter's regeneration.

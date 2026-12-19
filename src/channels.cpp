@@ -75,6 +75,8 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"egr_temp", "EGR TEMP", kQTemperature, 0, 250, NONE, NONE, 0, false},
     {"nox", "NOX", kQPpm, 0, 1500, NONE, NONE, 0, false},
     {"battery_soc", "BATTERY CHARGE", kQPercent, 0, 100, NONE, NONE, 0, false},
+    {"fuel_level", "FUEL LEVEL", kQVolume, 0, 100, NONE, NONE, 0, false},
+    {"range", "RANGE", kQDistance, 0, 1000, NONE, NONE, 0, false},
 };
 #undef NONE
 
@@ -243,9 +245,10 @@ Sample Store::get(int channel) const {
 }
 
 namespace {
-const int kMoreOrder[] = {kSpeed,    kTorque,       kVoltage, kBatterySoc, kOilPressure, kFuelLow,  kExhaust,
-                          kEgr,      kEgrTemp,      kNox,     kLambdaTarget, kMap,      kBaro,
-                          kTrimShort, kTrimLong,    kPedal,   kCatalyst};
+const int kMoreOrder[] = {kSpeed,     kTorque,   kVoltage, kBatterySoc,   kFuelLevel, kRange,
+                          kOilPressure, kFuelLow, kExhaust, kEgr,          kEgrTemp,   kNox,
+                          kLambdaTarget, kMap,    kBaro,    kTrimShort,    kTrimLong,  kPedal,
+                          kCatalyst};
 } // namespace
 
 int more_channels(const Sample *samples, int *out, int max) {

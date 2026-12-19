@@ -22,6 +22,7 @@ const char *const kCarDataNames[] = {
     "driving.gear",              // {"gear":%d}
     "driving.mode",              // {"mode":%d}
     "sensors.battery",           // {"battery":%hu}
+    "sensors.fuel",              // {"fuel":{"range":%hu,"reserve":%d,"tanklevel":%hu}}
 };
 const size_t kCarDataNameCount = sizeof(kCarDataNames) / sizeof(kCarDataNames[0]);
 
@@ -87,6 +88,12 @@ bool car_data_value(int channel, double raw, float *out) {
     case kBatterySoc:
         low = 0.0, high = 100.0; // 255 or 65535 when not available
         break;
+    case kFuelLevel:
+        low = 1.0, high = 150.0; // 0 before the car gives one
+        break;
+    case kRange:
+        low = 1.0, high = 3000.0;
+        break;
     default:
         break;
     }
@@ -124,6 +131,11 @@ int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms, b
         // The 12 V battery's charge, % (BatteryChargeStatus; AAIdrive shows
         // it on a B47 diesel). A definition file's battery_soc goes first.
         {"sensors.battery", "battery", kBatterySoc, false},
+        // The fuel left, litres, and the range, km, as BimmerGestalt's notes
+        // on iDrive's car data give them (AAIdrive converts both to the
+        // units iDrive shows).
+        {"sensors.fuel", "tanklevel", kFuelLevel, false},
+        {"sensors.fuel", "range", kRange, false},
     };
     static uint64_t sequences[sizeof(kMap) / sizeof(kMap[0])];
     int fresh_values = 0;
@@ -284,6 +296,8 @@ void demo_values(uint64_t t_ms, Store *store, uint64_t now_ms, bool diesel) {
     store->set(kTrimShort, 1.5f * sinf(t * 2.0f), kDemo, now_ms);
     store->set(kTrimLong, -2.3f, kDemo, now_ms);
     store->set(kVoltage, 14.2f + 0.1f * sinf(t * 0.5f), kDemo, now_ms);
+    store->set(kFuelLevel, 41, kDemo, now_ms);
+    store->set(kRange, 522, kDemo, now_ms);
     const float full = full_load(rpm);
     const float torque = 15.0f + (full - 15.0f) * load;
     store->set(kTorque, torque, kDemo, now_ms);

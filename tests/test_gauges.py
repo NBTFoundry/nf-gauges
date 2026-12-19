@@ -345,9 +345,14 @@ class GatewayTest(unittest.TestCase):
         defined = [uds for _, _, uds in gw.requests if uds[:2] == b"\x2c\x01"][-1]
         self.assertIn(b"\x5a\x30\x01\x02", defined)
 
-    def test_battery_charge_on_more(self):
+    def test_battery_charge_fuel_and_range_on_more(self):
         # battery_soc: no PID gives it; a definition file's value on MORE.
+        # The fuel left and the range: iDrive's car data, after it.
         (self.files / "dme.csv").write_text("battery_soc,,,12,5A40,1,u8,1,1,0,,\n")
+        cds = self.tmp / "cds"
+        cds.mkdir()
+        (cds / "nbt-bridge1-cds-sensors.fuel").write_text(
+            '1 {"fuel":{"range":522,"reserve":0,"tanklevel":41}}\n')
         gw = self.gateway()
         page = self.tmp / "phone"
         page.write_bytes(b"")
@@ -355,13 +360,15 @@ class GatewayTest(unittest.TestCase):
         env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
                "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
                "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_CDS_DIR": str(cds),
                "NBT_BRIDGE_CAPS": "show,companion", "NBT_COMPANION_FD": "11",
                "NBT_COMPANION_EVENTS": str(self.tmp / "events")}
         app = App(env, page=page)
         self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
         app.wait(r"definitions: dme\.csv: 1 values")
         deadline = time.monotonic() + 10
-        while "text\tBATTERY CHARGE: 82 %\n" not in page.read_text():
+        wanted = ("text\tBATTERY CHARGE: 82 %\ntext\tFUEL LEVEL: 41 l\ntext\tRANGE: 522 km\n",)
+        while not all(w in page.read_text() for w in wanted):
             if time.monotonic() > deadline:
                 raise AssertionError(page.read_text())
             time.sleep(0.05)

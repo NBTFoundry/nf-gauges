@@ -9,6 +9,7 @@ namespace {
 
 const float kKpaPerPsi = 6.894757f;
 const float kAfrPetrol = 14.7f;
+const float kLitresPerGallon = 3.785411784f; // US
 
 } // namespace
 
@@ -31,6 +32,8 @@ float to_display(int channel, float value, const Units &units) {
         return units.imperial ? value / kKpaPerPsi : value * 10.0f;
     case kQDistance:
         return units.imperial ? value / 1.609344f : value;
+    case kQVolume:
+        return units.imperial ? value / kLitresPerGallon : value;
     default:
         return value;
     }
@@ -71,6 +74,8 @@ const char *unit_text(int channel, const Units &units) {
         return "g";
     case kQPpm:
         return "ppm";
+    case kQVolume:
+        return units.imperial ? "gal" : "l";
     case kQState:
     case kQCount:
         return "";
@@ -94,6 +99,8 @@ int decimals(int channel, const Units &units) {
         return 2;
     case kQSmallPressure:
         return units.imperial ? 2 : 0;
+    case kQVolume:
+        return units.imperial ? 1 : 0;
     case kQRaw: {
         const ChannelInfo &info = channel_info(channel);
         const float span = fabsf(info.max - info.min);

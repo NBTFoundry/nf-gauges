@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // What the gauges show: the channels, their quantities and ranges in
 // canonical units (kPa, degrees Celsius, lambda, degrees, km/h, rpm, %, g/s,
-// V, Nm, m/s2, km, minutes, grams, ppm), and the store the data sources write and
+// V, Nm, m/s2, km, minutes, grams, ppm, litres), and the store the data sources write and
 // the screen reads. Display units are the screen's business (units.hpp).
 #ifndef GAUGES_CHANNELS_HPP
 #define GAUGES_CHANNELS_HPP
@@ -33,6 +33,7 @@ enum Quantity {
     kQState, // a number standing for a state (state_text)
     kQCount, // a plain number
     kQPpm,   // parts per million (NOx)
+    kQVolume, // litres, shown in litres or US gallons
 };
 
 enum Channel {
@@ -109,6 +110,11 @@ enum Channel {
     // (sensors.battery) or definition files (no SAE J1979 PID gives it), on
     // MORE after the voltage.
     kBatterySoc,
+    // The fuel left in the tank, litres, and the range it gives, km: iDrive's
+    // car data (sensors.fuel) or definition files, on MORE after the
+    // battery.
+    kFuelLevel,
+    kRange,
     kCorr1, // per-cylinder ignition corrections (degrees, negative = retard)
     kCorr8 = kCorr1 + 7,
     kCustom1, // channels a definition file adds

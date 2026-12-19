@@ -86,6 +86,8 @@ egr = EGR
 egr_temp = EGR TEMP
 nox = NOX
 battery_charge = BATTERY CHARGE
+fuel_level = FUEL LEVEL
+range = RANGE
 cylinder = CYL {1}
 
 # The particulate filter's regeneration.

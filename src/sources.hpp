@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // The other data sources: iDrive's own car data (capability car-data: engine
 // speed, coolant and oil temperature, torque, pedal, speed, outside
-// temperature, acceleration, steering angle), and a simulated drive for the desktop and for showing the
+// temperature, acceleration, steering angle, gear, drive mode, battery
+// charge, fuel level and range), and a simulated drive for the desktop and for showing the
 // screens without a car.
 #ifndef GAUGES_SOURCES_HPP
 #define GAUGES_SOURCES_HPP
@@ -34,8 +35,8 @@ bool car_data_value(int channel, double raw, float *out);
 /* Reads the car data granted to the application into the store; returns how
  * many values were new. `engine`: also the values the DME gives (engine
  * speed, temperatures, torque, pedal, speed); without, only those it never
- * gives (gear, drive mode, steering, acceleration, battery charge): the data
- * source "dme". */
+ * gives (gear, drive mode, steering, acceleration, battery charge, fuel
+ * level and range): the data source "dme". */
 int poll_car_data(const nbt::app::CarData &car, Store *store, uint64_t now_ms, bool engine = true);
 
 /* A drive of 24 s, over and over: idle, a pull through two gears (with some

@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
         }
         // The sources. "dme": the engine's values from the DME alone; what
         // it never gives (gear, drive mode, steering, acceleration, battery
-        // charge) still from iDrive's car data.
+        // charge, fuel level and range) still from iDrive's car data.
         if (config.mode == gauges::kSourceDemo) {
             gauges::demo_values(now - start, store, now);
         } else if (car_data && now - last_car >= 200) {
