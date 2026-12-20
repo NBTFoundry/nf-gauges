@@ -26,9 +26,10 @@ int page_channels(int page, bool diesel, const Sample *samples, int *out, int ma
 const char *phone_page_name(int page, bool diesel);
 int phone_page_by_name(const char *name, bool diesel);
 
-/* One value as the phone shows it: "Boost: 0.85 bar, top 1.20". */
+/* One value as the phone shows it: "Boost: 0.85 bar, top 1.20"; the gear
+ * with `letter` (gearbox_letter's) or the drive mode. */
 void phone_value_line(char *out, size_t size, int channel, const Sample &sample, float drive_mode,
-                      const Units &units, uint64_t now_ms);
+                      const Units &units, uint64_t now_ms, char letter = 0);
 
 struct PhoneInput {
     const Sample *samples; // kChannelCount

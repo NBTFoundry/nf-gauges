@@ -28,7 +28,7 @@ unit's own link? The CONNECTION page shows it.
 | B4 | If **DME**: the TEMPERATURES page | Coolant and oil close to the car's own (oil may be `--` if the DME does not give it) |
 | B5 | The fourth page | A petrol car: **IGNITION** (timing gauge). A diesel: **DPF** (soot load gauge, REGENERATION, PRESSURE DROP, FILTER INLET/OUTLET...). Note which, and **take a photo** if DPF |
 | B6 | The fifth page, **TRANSMISSION** | The car drawn from above; GEAR shows **P** (and the drive mode, e.g. COMFORT); the four wheel speeds from the DSC (else `--` and a note about definition files); DRIVE: SET IT IN SETTINGS (Drivetrain: auto, no definition file); REAR-WHEEL DRIVE with Drivetrain: rwd |
-| B7 | Foot on the brake, the selector to **R**, **N**, **D**, back to **P** | GEAR follows: R, N, D1 (or S1 in Sport), P. If a letter is wrong, note what the selector was on |
+| B7 | Foot on the brake, the selector to **R**, **N**, **D**, back to **P** | GEAR follows: R, N, D1, P. If a letter is wrong, note what the selector was on |
 | B8 | The sixth page, **MORE** | FUEL LEVEL and RANGE close to the car's own (litres and km; gallons and miles in imperial) |
 
 ## C. Engine running (parked)
@@ -43,6 +43,7 @@ unit's own link? The CONNECTION page shows it.
 | C6 | **Data source: auto**, **Units: imperial**, **Lambda as: afr**, **Boost gauge top: 3bar** | psi and °F, lambda as about 14.7, the boost gauge to 45 psi |
 | C7 | TRANSMISSION page; turn the steering wheel to the **left**, about half a turn, then right | STEERING follows (**L** to the left), the drawn front wheels turn the same way; **take a photo** at full left. If L/R or the wheels go the wrong way, say so |
 | C8 | Still on TRANSMISSION, in P or N: blip the throttle to 3000 rpm and up to 4500 | TORQUE & POWER: two curves appear between idle and the highest rpm reached (low, no load), a line and its two dots follow the engine (the line alone at no load). Drive mode switch: the mode text follows (SPORT, COMFORT...) |
+| C8b | Still on TRANSMISSION, foot on the brake: the selector from **D** to the left (**S**), tap **+** (**M**), back to **D** | Within a second or two GEAR shows S1, M1, D1, as the cluster. Without the gearbox's values (log: `dme: 18 da27 ... left out`), S1 in Sport and D1 otherwise |
 | C9 | Settings › **Drivetrain: xdrive** (then back to **auto**) | The front shaft and axle appear on the car; DRIVE shows FRONT/REAR `--` without a definition file |
 | C10 | Turn through all seven pages, BACK | Each page draws without flicker; BACK closes Gauges |
 
@@ -55,7 +56,7 @@ unit's own link? The CONNECTION page shows it.
 ## What to send back
 
 - Photos: CONNECTION (B2), DPF if shown (B5), TRANSMISSION steering left (C7);
-  the status in B3; the gear letters in B7.
+  the status in B3; the gear letters in B7 and C8b.
 - The log before switching off: phone › **gauges** › **Show log** › Share
   (the `dme:` and `ui:` lines). If it stayed SEARCHING: Car › Manage ›
   **iDrive log** too.

@@ -163,11 +163,11 @@ int phone_page_by_name(const char *name, bool diesel) {
 }
 
 void phone_value_line(char *out, size_t size, int channel, const Sample &sample, float drive_mode,
-                      const Units &units, uint64_t now_ms) {
+                      const Units &units, uint64_t now_ms, char letter) {
     const bool ok = fresh(sample, now_ms, 5000);
     char value[32];
     if (channel == kGear && ok) {
-        gear_text(value, sizeof(value), sample.value, drive_mode);
+        gear_text(value, sizeof(value), sample.value, drive_mode, letter);
     } else {
         format_value(value, sizeof(value), channel, sample.value, ok, units);
     }
@@ -217,9 +217,10 @@ void PhonePage::show(const PhoneInput &in, bool now) {
         const int count = page_channels(in.page, in.diesel, in.samples, channels, 16);
         const Sample &mode = in.samples[kDriveMode];
         const float drive_mode = fresh(mode, in.now_ms, 5000) ? mode.value : -1.0f;
+        const char letter = gearbox_letter(in.samples, in.now_ms, 5000);
         for (int i = 0; i < count; ++i) {
             phone_value_line(line, sizeof(line), channels[i], in.samples[channels[i]], drive_mode,
-                             in.units, in.now_ms);
+                             in.units, in.now_ms, letter);
             clip(line);
             page_.text(line);
         }

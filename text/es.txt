@@ -88,6 +88,8 @@ nox = NOX
 battery_charge = CARGA BATERÍA
 fuel_level = COMBUSTIBLE
 range = AUTONOMÍA
+gear_lever = SELECTOR
+shift_program = PROGRAMA CAMBIO
 cylinder = CIL {1}
 
 # The particulate filter's regeneration.

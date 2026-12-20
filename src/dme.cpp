@@ -1127,6 +1127,14 @@ private:
         Definition d = defs_.defs[it.def];
         if (batched) {
             d.pos = 1; // the batch holds exactly its bytes
+        } else if (d.length && size != d.length) {
+            // Another layout (another gearbox's): not what it was made for.
+            it.dead = true;
+            char name[8];
+            nbt::app::log_info("dme: %02x %s: length %u, not %u: left out", it.ecu,
+                               item_name(it, name), static_cast<unsigned>(size),
+                               static_cast<unsigned>(d.length));
+            return;
         }
         float value = 0;
         if (definition_value(d, record, size, &value)) {

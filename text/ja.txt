@@ -88,6 +88,8 @@ nox = NOX
 battery_charge = バッテリー残量
 fuel_level = 燃料残量
 range = 航続距離
+gear_lever = シフトレバー
+shift_program = 変速プログラム
 cylinder = {1} 番
 
 # The particulate filter's regeneration.

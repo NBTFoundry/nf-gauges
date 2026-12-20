@@ -875,30 +875,55 @@ void test_wheels() {
     CHECK(definitions_parse(set, "dsc.csv", csv, sizeof(csv) - 1) == 1);
     CHECK(set->count == 1 && set->defs[0].channel == kWheelFL && set->defs[0].ecu == 0x29);
     CHECK(set->error_count == 1 && strstr(set->errors[0], "wheel speeds"));
-    // A file's wheel speed: no built-in ones (all four replaced).
-    CHECK(definitions_add_built_in(set) == 0 && set->count == 1);
+    // A file's wheel speed: no built-in ones (all four replaced); the
+    // gearbox's still.
+    CHECK(definitions_add_built_in(set) == 2 && set->count == 3);
+    CHECK(set->defs[1].channel == kGearLever && set->defs[2].channel == kShiftProgram);
     // Without: the DSC's DBE4, after the file's other values, signed, in
     // 1/100 km/h, read every cycle.
     memset(set, 0, sizeof(*set));
     const char other[] = "corr1,,,12,4A10,1,s8,0.375,1,0,,\n";
     CHECK(definitions_parse(set, "dme.csv", other, sizeof(other) - 1) == 1);
-    CHECK(definitions_add_built_in(set) == 4 && set->count == 5);
+    CHECK(definitions_add_built_in(set) == 6 && set->count == 7);
     CHECK(!set->defs[0].built_in);
     for (int i = 0; i < 4; ++i) {
         const Definition &w = set->defs[1 + i];
         CHECK(w.channel == kWheelFL + i && w.ecu == 0x29 && w.did == 0xDBE4 && w.pos == 1 + 2 * i);
-        CHECK(w.size == 2 && w.is_signed && w.fast && w.built_in && !w.minus_baro);
+        CHECK(w.size == 2 && w.is_signed && w.fast && w.built_in && !w.minus_baro && !w.length);
     }
+    // The gearbox's lever (DA27, bytes 3-4 of exactly 6) and shift program
+    // (4423, exactly 2), unsigned, in turn.
+    const Definition &lever = set->defs[5], &program = set->defs[6];
+    CHECK(lever.channel == kGearLever && lever.ecu == 0x18 && lever.did == 0xDA27 && lever.pos == 3);
+    CHECK(lever.size == 2 && lever.length == 6 && !lever.is_signed && !lever.fast && lever.built_in);
+    CHECK(program.channel == kShiftProgram && program.ecu == 0x18 && program.did == 0x4423);
+    CHECK(program.pos == 1 && program.size == 2 && program.length == 2 && !program.fast);
+    const uint8_t da27[] = {0x00, 0x04, 0x00, 0x06, 0x00, 0x00}; // an F36 in M
+    float g = 0;
+    CHECK(definition_value(lever, da27, sizeof(da27), &g) && g == 6);
+    CHECK(!definition_value(lever, da27, 4, &g));                // another layout
+    const uint8_t da27_long[] = {0x00, 0x04, 0x00, 0x06, 0x00, 0x00, 0x00};
+    CHECK(!definition_value(lever, da27_long, sizeof(da27_long), &g));
+    const uint8_t s4423[] = {0x00, 0x02};
+    CHECK(definition_value(program, s4423, sizeof(s4423), &g) && g == 2);
+    CHECK(!definition_value(program, s4423, 1, &g));
+    // A file's shift program: the gearbox's two left out, the wheels added.
+    memset(set, 0, sizeof(*set));
+    const char gearbox[] = "shift_program,,,18,4423,1,u16,1,1,0,,\n";
+    CHECK(definitions_parse(set, "egs.csv", gearbox, sizeof(gearbox) - 1) == 1);
+    CHECK(definitions_add_built_in(set) == 4 && set->count == 5 && set->defs[4].channel == kWheelRR);
     const uint8_t speeds[] = {0x13, 0x88, 0x13, 0x92, 0xEC, 0x78, 0x00, 0x00}; // 50, 50.1, -50, 0
     float v = 0;
     CHECK(definition_value(set->defs[1], speeds, sizeof(speeds), &v) && fabsf(v - 50.0f) < 1e-3f);
     CHECK(definition_value(set->defs[2], speeds, sizeof(speeds), &v) && fabsf(v - 50.1f) < 1e-3f);
     CHECK(definition_value(set->defs[3], speeds, sizeof(speeds), &v) && fabsf(v + 50.0f) < 1e-3f);
     CHECK(!definition_value(set->defs[4], speeds, 7, &v)); // a shorter record: none
-    // No room: none.
+    // No room for the wheels: the gearbox alone; for neither: none.
     memset(set, 0, sizeof(*set));
     set->count = DefinitionSet::kMax - 3;
-    CHECK(definitions_add_built_in(set) == 0 && set->count == DefinitionSet::kMax - 3);
+    CHECK(definitions_add_built_in(set) == 2 && set->count == DefinitionSet::kMax - 1);
+    CHECK(set->defs[DefinitionSet::kMax - 3].channel == kGearLever);
+    CHECK(definitions_add_built_in(set) == 0 && set->count == DefinitionSet::kMax - 1);
     delete set;
     // Acceleration in g.
     Units metric = {false, false};
@@ -925,6 +950,34 @@ void test_transmission() {
     CHECK(!strcmp(text, "4"));
     gear_text(text, sizeof(text), -1, 5);
     CHECK(!strcmp(text, "R"));
+    // The gearbox's letter before the drive mode's; P, R and N as they are.
+    gear_text(text, sizeof(text), 3, 4, 'M');
+    CHECK(!strcmp(text, "M3"));
+    gear_text(text, sizeof(text), 3, 2, 'S');
+    CHECK(!strcmp(text, "S3"));
+    gear_text(text, sizeof(text), 3, -1, 'D');
+    CHECK(!strcmp(text, "D3"));
+    gear_text(text, sizeof(text), 0, 4, 'M');
+    CHECK(!strcmp(text, "N"));
+    // An 8HP's codes, as an F36 gives them: lever 6 (the M/S gate) with
+    // program 0 (XE) in M, 2 (S) in S; lever 0 (its middle) in D.
+    CHECK(gearbox_letter(6, 0) == 'M' && gearbox_letter(6, 2) == 'S' && gearbox_letter(0, 0) == 'D');
+    CHECK(gearbox_letter(0, 2) == 'D' && gearbox_letter(3, 0) == 'D');      // D, sport program
+    CHECK(gearbox_letter(5, 0) == 'M' && gearbox_letter(4, 0) == 'M');      // M+, M- tapped
+    CHECK(gearbox_letter(6, 3) == 'S' && gearbox_letter(6, 8) == 'M');      // XS, STEPTR
+    CHECK(gearbox_letter(7, 2) == 'M');                                     // M
+    CHECK(!gearbox_letter(6, 1) && !gearbox_letter(6, 0x0F));               // E, ACC: unknown
+    CHECK(!gearbox_letter(1, 0) && !gearbox_letter(2, 0));                  // R, N
+    CHECK(!gearbox_letter(0x0A, 0) && !gearbox_letter(0xFF, 0));            // pushed, invalid
+    CHECK(!gearbox_letter(0, 0xFF) && !gearbox_letter(6, 0x7A));            // not a program
+    // Both current, or none.
+    Sample samples[kChannelCount];
+    memset(samples, 0, sizeof(samples));
+    samples[kGearLever] = {6.0f, 6.0f, 6.0f, 1000, 3000, kDme, true};
+    CHECK(!gearbox_letter(samples, 2000, 5000));
+    samples[kShiftProgram] = {0.0f, 0.0f, 0.0f, 1000, 3000, kDme, true};
+    CHECK(gearbox_letter(samples, 2000, 5000) == 'M');
+    CHECK(!gearbox_letter(samples, 7000, 5000));
     CHECK(!strcmp(state_text(kDriveMode, 5), "SPORT+") && !strcmp(state_text(kDriveMode, 7), "ECO PRO"));
     float v = 0;
     CHECK(car_data_value(kGear, 7, &v) && v == 3);
@@ -1203,6 +1256,8 @@ void test_phone_page() {
     Sample gear = {3.0f, 0.0f, 3.0f, 1000, 0, kCarData, true};
     phone_value_line(line, sizeof(line), kGear, gear, 4.0f, metric, 2000);
     CHECK(!strcmp(line, "GEAR: S3"));
+    phone_value_line(line, sizeof(line), kGear, gear, 4.0f, metric, 2000, 'M');
+    CHECK(!strcmp(line, "GEAR: M3"));
     // In NBT Manager's language: the names, the pages and the regeneration.
     nbt::ui::set_language(nbt::ui::kFrench);
     CHECK(!strcmp(phone_page_name(Ui::kFuelAir, false), "Carburant & air"));

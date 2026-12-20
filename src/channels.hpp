@@ -115,6 +115,11 @@ enum Channel {
     // battery.
     kFuelLevel,
     kRange,
+    // The gearbox's selector lever and shift program (an 8HP's
+    // TAB_WAEHLHEBELSTELLUNG and TAB_AGS codes): read without a definition
+    // file, never shown; they tell M and S from D (gearbox_letter).
+    kGearLever,
+    kShiftProgram,
     kCorr1, // per-cylinder ignition corrections (degrees, negative = retard)
     kCorr8 = kCorr1 + 7,
     kCustom1, // channels a definition file adds
@@ -128,9 +133,15 @@ enum { kCylinders = 8, kCustomChannels = kCustomLast - kCustom1 + 1 };
 enum { kRegenOff = 0, kRegenOn = 1, kRegenPassive = 2, kRegenActive = 3 };
 /* A state channel's text ("OFF", "ACTIVE", ...). */
 const char *state_text(int channel, float value);
-/* The gear as shown: N, R, P, or the gear with D (S in a sport mode); `mode`
- * kDriveMode's value, or negative when unknown (the gear alone). */
-void gear_text(char *out, size_t size, float gear, float mode);
+/* The gear as shown: N, R, P, or the gear with `letter` (gearbox_letter's)
+ * or, without one, D (S in a sport mode); `mode` kDriveMode's value, or
+ * negative when unknown (the gear alone, when no letter either). */
+void gear_text(char *out, size_t size, float gear, float mode, char letter = 0);
+/* The gearbox's letter for a forward gear: 'M' (the lever in the M/S gate,
+ * no sport program), 'S' (in the gate, a sport program) or 'D' (the lever in
+ * its middle); 0 when its codes do not tell (outside their tables, the lever
+ * pushed, R or N). */
+char gearbox_letter(float lever, float program);
 /* iDrive's car data codes (driving.gear: 1 N, 2 R, 3 P, 5 and up the first
  * gear and up) to kGear's values; false for none. */
 bool car_data_gear(int code, float *gear);
@@ -173,6 +184,10 @@ struct Sample {
     uint8_t source;
     bool valid;
 };
+
+/* gearbox_letter from kGearLever and kShiftProgram, 0 unless both are
+ * current. */
+char gearbox_letter(const Sample *samples, uint64_t now_ms, uint64_t max_age_ms);
 
 class Store {
 public:

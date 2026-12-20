@@ -88,6 +88,8 @@ nox = NOX
 battery_charge = 蓄电池电量
 fuel_level = 剩余油量
 range = 续航里程
+gear_lever = 换挡杆
+shift_program = 换挡程序
 cylinder = {1} 缸
 
 # The particulate filter's regeneration.

@@ -77,6 +77,8 @@ const ChannelInfo kBuiltIn[kCorr1] = {
     {"battery_soc", "BATTERY CHARGE", kQPercent, 0, 100, NONE, NONE, 0, false},
     {"fuel_level", "FUEL LEVEL", kQVolume, 0, 100, NONE, NONE, 0, false},
     {"range", "RANGE", kQDistance, 0, 1000, NONE, NONE, 0, false},
+    {"gear_lever", "GEAR LEVER", kQCount, 0, 255, NONE, NONE, 0, false},
+    {"shift_program", "SHIFT PROGRAM", kQCount, 0, 255, NONE, NONE, 0, false},
 };
 #undef NONE
 
@@ -332,16 +334,52 @@ const char *state_text(int channel, float value) {
     return "";
 }
 
-void gear_text(char *out, size_t size, float gear, float mode) {
+void gear_text(char *out, size_t size, float gear, float mode, char letter) {
     const int n = static_cast<int>(roundf(gear));
     const int m = static_cast<int>(roundf(mode));
     if (n == 0 || n == -1 || n == -2) {
         snprintf(out, size, "%s", n == 0 ? "N" : n == -1 ? "R" : "P");
+    } else if (letter) {
+        snprintf(out, size, "%c%d", letter, n);
     } else if (mode < 0) {
         snprintf(out, size, "%d", n);
     } else {
         snprintf(out, size, "%c%d", m == 4 || m == 5 || m == 6 ? 'S' : 'D', n);
     }
+}
+
+char gearbox_letter(float lever, float program) {
+    // An 8HP's codes (GKEB23TU and its kin, issue 2): the shift program
+    // 0x4423 (TAB_AGS) 0 XE, 1 E, 2 S, 3 XS ... 8 STEPTR; an F36 gives XE in
+    // M, S in S.
+    const int p = static_cast<int>(roundf(program));
+    const bool sport = p == 2 || p == 3;
+    const bool manual = p == 0 || p == 8;
+    const bool known = p >= 0 && p <= 0x0F;
+    // The selector lever 0xDA27 (TAB_WAEHLHEBELSTELLUNG): 0 NA (in its
+    // middle, as in D), 1 R, 2 N, 3 D, 4 M-, 5 M+, 6 M/S (the gate; an F36
+    // gives it in both), 7 M, 0x0A-0x0E pushed.
+    switch (static_cast<int>(roundf(lever))) {
+    case 0:
+    case 3:
+        return known ? 'D' : 0;
+    case 4:
+    case 5:
+    case 6:
+        return sport ? 'S' : manual ? 'M' : 0;
+    case 7:
+        return known ? 'M' : 0;
+    default:
+        return 0;
+    }
+}
+
+char gearbox_letter(const Sample *samples, uint64_t now_ms, uint64_t max_age_ms) {
+    const Sample &lever = samples[kGearLever], &program = samples[kShiftProgram];
+    if (!fresh(lever, now_ms, max_age_ms) || !fresh(program, now_ms, max_age_ms)) {
+        return 0;
+    }
+    return gearbox_letter(lever.value, program.value);
 }
 
 bool car_data_gear(int code, float *gear) {

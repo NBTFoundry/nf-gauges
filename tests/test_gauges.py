@@ -445,11 +445,72 @@ class GatewayTest(unittest.TestCase):
         gw = self.gateway()
         app = self.start(gw, discover=False)
         app.wait(r"dme: 29 dbe4 refused \(request out of range\): left out")
+        app.wait(r"dme: 18 da27 refused \(request out of range\): left out")
+        app.wait(r"dme: 18 4423 refused \(request out of range\): left out")
         app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)")
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x29), 1)
+        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 2)
         self.assertGreater(sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"), 10)
+
+    def transmission(self, gw, mode):
+        """Gauges on TRANSMISSION with iDrive's gear 3 and drive mode `mode`,
+        its phone page's file."""
+        cds = self.tmp / "cds"
+        cds.mkdir()
+        for name, value in (("driving.gear", '{"gear":7}'), ("driving.mode", f'{{"mode":{mode}}}')):
+            (cds / f"nbt-bridge1-cds-{name}").write_text(f"1 {value}\n")
+        page = self.tmp / "phone"
+        page.write_bytes(b"")
+        (self.data / "page").write_text("4\n")  # TRANSMISSION
+        env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+               "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+               "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+               "NBT_CDS_DIR": str(cds), "NBT_BRIDGE_CAPS": "show,companion",
+               "NBT_COMPANION_FD": "11", "NBT_COMPANION_EVENTS": str(self.tmp / "events")}
+        app = App(env, page=page)
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        return app, page
+
+    def wait_text(self, page, text, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while text not in page.read_text():
+            if time.monotonic() > deadline:
+                raise AssertionError(f"{text!r} not in:\n{page.read_text()}")
+            time.sleep(0.05)
+
+    def test_built_in_gearbox_tells_m_and_s_from_d(self):
+        # An 8HP's selector lever (DA27) and shift program (4423), read in
+        # turn: M in the M/S gate without a sport program, S with one, D with
+        # the lever in its middle, whatever iDrive's drive mode (SPORT) says.
+        gw = self.gateway(gearbox=(6, 0))
+        app, page = self.transmission(gw, mode=4)
+        app.wait(r"dme: 18 da27 answers: 00 04 00 06 00 00")
+        self.wait_text(page, "text\tGEAR: M3\n")
+        gw.gearbox = (6, 2)
+        self.wait_text(page, "text\tGEAR: S3\n")
+        gw.gearbox = (0, 0)
+        self.wait_text(page, "text\tGEAR: D3\n")
+        gw.gearbox = (5, 0)  # M+ tapped: still M
+        self.wait_text(page, "text\tGEAR: M3\n")
+        self.assertEqual(app.stop(), 0)
+        # In turn with the slow values: fewer reads than the DME's batch.
+        gearbox = [uds for _, target, uds in gw.requests if target == 0x18]
+        self.assertEqual(set(gearbox), {b"\x22\xda\x27", b"\x22\x44\x23"})
+        self.assertLess(len(gearbox), sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"))
+
+    def test_built_in_gearbox_of_another_layout_is_left_out(self):
+        # Another gearbox gives DA27 and 4423 other layouts: left out, the
+        # gear from iDrive's drive mode as without a gearbox.
+        gw = self.gateway(gearbox="other")
+        app, page = self.transmission(gw, mode=4)
+        app.wait(r"dme: 18 da27: length 2, not 6: left out")
+        app.wait(r"dme: 18 4423: length 1, not 2: left out")
+        self.wait_text(page, "text\tGEAR: S3\n")
+        time.sleep(1.0)
+        self.assertEqual(app.stop(), 0)
+        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 2)
 
     def test_through_the_managers_diagnostics_when_granted(self):
         # The manager's side of NBT_DIAG_FD=10: requests to the ECUs of the

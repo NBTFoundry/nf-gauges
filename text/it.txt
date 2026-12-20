@@ -88,6 +88,8 @@ nox = NOX
 battery_charge = CARICA BATT.
 fuel_level = CARBURANTE
 range = AUTONOMIA
+gear_lever = LEVA CAMBIO
+shift_program = PROGRAMMA CAMBIO
 cylinder = CIL {1}
 
 # The particulate filter's regeneration.

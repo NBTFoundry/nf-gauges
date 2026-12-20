@@ -257,16 +257,37 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
     return added;
 }
 
-int definitions_add_built_in(DefinitionSet *set) {
-    // The DSC's wheel speeds, as an F36 gives them (issue 2).
-    static const struct {
-        int channel;
-        uint8_t pos;
-    } kWheels[] = {{kWheelFL, 1}, {kWheelFR, 3}, {kWheelRL, 5}, {kWheelRR, 7}};
-    const int count = static_cast<int>(sizeof(kWheels) / sizeof(kWheels[0]));
+namespace {
+
+struct BuiltIn {
+    int channel;
+    uint8_t ecu;
+    uint16_t did;
+    uint8_t pos, size, length;
+    bool is_signed, fast;
+    float div;
+};
+
+// The DSC's wheel speeds, as an F36 gives them (issue 2).
+const BuiltIn kWheels[] = {
+    {kWheelFL, 0x29, 0xDBE4, 1, 2, 0, true, true, 100.0f},
+    {kWheelFR, 0x29, 0xDBE4, 3, 2, 0, true, true, 100.0f},
+    {kWheelRL, 0x29, 0xDBE4, 5, 2, 0, true, true, 100.0f},
+    {kWheelRR, 0x29, 0xDBE4, 7, 2, 0, true, true, 100.0f},
+};
+// An 8HP's selector lever (WAEHLHEBEL_ANZEIGE_STELLUNG: display, lever, P
+// button, 2 bytes each) and shift program (SCHALTSCHEMA_AGS), as an F36's
+// GKEB23TU gives them (issue 2); GKEHY23, GKEG3HY, GS100A and GSB231 the
+// same. Other gearboxes give these identifiers other layouts (lengths).
+const BuiltIn kGearbox[] = {
+    {kGearLever, 0x18, 0xDA27, 3, 2, 6, false, false, 1.0f},
+    {kShiftProgram, 0x18, 0x4423, 1, 2, 2, false, false, 1.0f},
+};
+
+int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
     for (int i = 0; i < set->count; ++i) {
         for (int k = 0; k < count; ++k) {
-            if (set->defs[i].channel == kWheels[k].channel) {
+            if (set->defs[i].channel == group[k].channel) {
                 return 0;
             }
         }
@@ -277,25 +298,33 @@ int definitions_add_built_in(DefinitionSet *set) {
     for (int k = 0; k < count; ++k) {
         Definition d;
         memset(&d, 0, sizeof(d));
-        d.channel = kWheels[k].channel;
-        d.ecu = 0x29;
-        d.did = 0xDBE4;
-        d.pos = kWheels[k].pos;
-        d.size = 2;
-        d.is_signed = true;
-        d.fast = channel_info(d.channel).fast;
+        d.channel = group[k].channel;
+        d.ecu = group[k].ecu;
+        d.did = group[k].did;
+        d.pos = group[k].pos;
+        d.size = group[k].size;
+        d.length = group[k].length;
+        d.is_signed = group[k].is_signed;
+        d.fast = group[k].fast;
         d.built_in = true;
         d.mul = 1.0f;
-        d.div = 100.0f;
+        d.div = group[k].div;
         d.add = 0.0f;
         set->defs[set->count++] = d;
     }
     return count;
 }
 
+} // namespace
+
+int definitions_add_built_in(DefinitionSet *set) {
+    const int wheels = add_group(set, kWheels, static_cast<int>(sizeof(kWheels) / sizeof(kWheels[0])));
+    return wheels + add_group(set, kGearbox, static_cast<int>(sizeof(kGearbox) / sizeof(kGearbox[0])));
+}
+
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value) {
     const size_t start = def.pos - 1u;
-    if (def.pos < 1 || start + def.size > size) {
+    if (def.pos < 1 || start + def.size > size || (def.length && size != def.length)) {
         return false;
     }
     uint32_t raw = 0;

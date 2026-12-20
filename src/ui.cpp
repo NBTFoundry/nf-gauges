@@ -1380,7 +1380,8 @@ void update_gear(const UiInput &in) {
     const bool mode_ok = fresh(mo, in.now_ms, 10000);
     char text[64];
     if (fresh(ge, in.now_ms, 10000)) {
-        gear_text(text, sizeof(text), ge.value, mode_ok ? mo.value : -1.0f);
+        gear_text(text, sizeof(text), ge.value, mode_ok ? mo.value : -1.0f,
+                  gearbox_letter(in.samples, in.now_ms, 10000));
     } else {
         snprintf(text, sizeof(text), "--");
     }

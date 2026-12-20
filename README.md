@@ -82,7 +82,10 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
   rail pressure, lambda, injection timing, exhaust gas (TEMPERATURES, in place
   of the catalyst), EGR, NOx (once its sensor is warm) and the DPF when the
   DME has them. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
-  gives them) when it answers. Anything
+  gives them) when it answers. From an 8HP gearbox (`18`, `DA27` the
+  selector lever, `4423` the shift program, in turn): GEAR shows **M** in
+  manual mode, **S** in sport, **D** in drive; without them, S or D from
+  iDrive's drive mode. Anything
   else from definition files. Through NBT
   Manager's diagnostics (bridge 1.8) for the ECUs the package declares (12,
   13, 18, 19, 29); on its own tester connection when they are not offered,
@@ -139,6 +142,10 @@ boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
   their place.
 - `wheel_fl`, `wheel_fr`, `wheel_rl`, `wheel_rr`: any of them replaces the
   four built-in wheel speeds (DSC `DBE4`).
+- `gear_lever` and `shift_program`: either replaces both built-in gearbox
+  values (`DA27`, `4423`). Codes as an 8HP gives them: lever 4-6 (M-, M+,
+  M/S gate) or 7 (M), program 2 or 3 (S, XS) for S, 0 or 8 (XE, STEPTR) for
+  M; lever 0 or 3 for D.
 
 No BMW files are included: identifiers and scalings are
 in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by

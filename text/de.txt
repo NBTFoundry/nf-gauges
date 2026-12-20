@@ -88,6 +88,8 @@ nox = NOX
 battery_charge = BATTERIELADUNG
 fuel_level = TANKINHALT
 range = REICHWEITE
+gear_lever = WÄHLHEBEL
+shift_program = SCHALTPROGRAMM
 cylinder = ZYL {1}
 
 # The particulate filter's regeneration.
