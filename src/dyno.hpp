@@ -30,6 +30,25 @@ float engine_power(float nm, float rpm, bool imperial);
  * not current or the torque was read at another moment than the rpm. */
 bool engine_now(const Sample &rpm, const Sample &torque, uint64_t now_ms, float *nm, float *at_rpm);
 
+enum { kHistoryMs = 60000, kHistoryStepMs = 250, kHistorySlots = kHistoryMs / kHistoryStepMs + 1 };
+const uint64_t kHistoryGapMs = 1000; // allow jitter on 2 Hz diagnostic links
+
+struct TorquePoint {
+    uint64_t at_ms;
+    float nm, rpm;
+};
+
+/* One measured pair per time bucket, using its actual time to detect gaps.
+ * Zero-initialized like Dyno's screen state. */
+class TorqueHistory {
+public:
+    void record(const Sample &rpm, const Sample &torque, uint64_t now_ms);
+    const TorquePoint *at(uint64_t bucket) const;
+
+private:
+    TorquePoint points_[kHistorySlots];
+};
+
 struct DynoPeaks {
     float torque, power; // Nm, horsepower (engine_power)
     int torque_rpm, power_rpm; // 0 when nothing was recorded

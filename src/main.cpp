@@ -128,14 +128,23 @@ void save_page(const char *data_dir, int page) {
 
 struct Input {
     int turn;
+    int graph; // -1: unchanged, 0: RPM, 1: time
     bool reset, leave;
 };
 
 // Every input as the SDK's moves (nbt::ui::Nav): the knob, a tilt, the
 // arrows, a pad and a finger's drag up or down turn the pages, as a tap on
-// the screen's left or right third; the knob's push or a finger held resets
-// the peaks; BACK, a swipe to the right, Escape or the window closed leave.
-void take(const nbt::ui::NavEvent &e, int width, Input *in) {
+// the screen's left or right third. On TRANSMISSION, Up and Down choose the
+// graph. A push or a finger held resets peaks. BACK, a swipe to the right,
+// Escape or the window closed leave.
+void take(const nbt::ui::NavEvent &e, int width, int page, Input *in) {
+    if (e.key == nbt::ui::kNavUp || e.key == nbt::ui::kNavDown) {
+        const int count = gauges::Ui::kPageCount;
+        if (((page + in->turn) % count + count) % count == gauges::Ui::kTransmission) {
+            in->graph = e.key == nbt::ui::kNavDown ? 1 : 0;
+            return;
+        }
+    }
     switch (e.key) {
     case nbt::ui::kNavNext:
     case nbt::ui::kNavDown:
@@ -263,9 +272,9 @@ int main(int argc, char **argv) {
         // forgiven for a tap, a quarter of the width to the right for BACK.
         window.nav().configure_touch(window.height() / 4, window.height() / 20, window.width() / 4, 1000);
         window.poll(frame_start);
-        Input in = {0, false, false};
+        Input in = {0, -1, false, false};
         for (nbt::ui::NavEvent e; window.next(frame_start, &e);) {
-            take(e, window.width(), &in);
+            take(e, window.width(), ui.page(), &in);
         }
         if (in.leave) {
             nbt::app::log_info("BACK: closing");
@@ -282,6 +291,9 @@ int main(int argc, char **argv) {
         if (in.turn) {
             ui.turn(in.turn);
             save_page(lifecycle.data_dir(), ui.page());
+        }
+        if (in.graph >= 0) {
+            ui.show_torque_history(in.graph != 0);
         }
         const uint64_t now = nbt::app::monotonic_ms();
         if (in.reset) {
@@ -315,6 +327,9 @@ int main(int argc, char **argv) {
                             config.mode == gauges::kSourceDme);
             ui.configure(config.units, config.boost_max);
             ui.set_drivetrain(config.drivetrain);
+            if (config.mode != was) {
+                ui.clear_torque_history();
+            }
             if (was == gauges::kSourceDemo && config.mode != was) {
                 store->drop(gauges::kDemo);
             }

@@ -23,6 +23,24 @@ bool engine_now(const Sample &rpm, const Sample &torque, uint64_t now_ms, float 
     return true;
 }
 
+void TorqueHistory::record(const Sample &rpm, const Sample &torque, uint64_t now_ms) {
+    float nm = 0, speed = 0;
+    if (!engine_now(rpm, torque, now_ms, &nm, &speed) || !isfinite(nm) || !isfinite(speed) || speed <= 0 ||
+        now_ms - torque.at_ms > kDynoGapMs || now_ms - rpm.at_ms > kDynoGapMs) {
+        return;
+    }
+    TorquePoint &point = points_[(torque.at_ms / kHistoryStepMs) % kHistorySlots];
+    if (point.rpm > 0 && point.at_ms >= torque.at_ms) {
+        return;
+    }
+    point = {torque.at_ms, nm, speed};
+}
+
+const TorquePoint *TorqueHistory::at(uint64_t bucket) const {
+    const TorquePoint &point = points_[bucket % kHistorySlots];
+    return point.rpm > 0 && point.at_ms / kHistoryStepMs == bucket ? &point : NULL;
+}
+
 void Dyno::reset() {
     for (int i = 0; i < kDynoBins; ++i) {
         torque_max_[i] = -1.0f;

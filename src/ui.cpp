@@ -138,10 +138,13 @@ struct TransmissionView {
     int plot_room;           // the image's margin around the chart, for the line's width
     float line_width;
     lv_obj_t *cursor, *torque_dot, *power_dot, *now_text, *peak_text;
+    lv_obj_t *rpm_ticks[7], *time_ticks[7], *axis_unit;
     int chart_x, chart_y, chart_w, chart_h;
     Dyno dyno;
+    TorqueHistory history;
+    uint64_t history_draw_bucket;
     float torque_top, power_top; // the axes' tops, display units
-    bool dyno_dirty;
+    bool dyno_dirty, show_history, signed_scale;
     char now_buf[64], peak_buf[128];
     // The gear, the drive, the gearbox, the steering.
     lv_obj_t *gear, *mode, *drive_title, *split_bar, *front_label, *rear_label, *rwd, *front_value,
@@ -1047,13 +1050,19 @@ void build_dyno(lv_obj_t *page, int x, int w) {
     for (int k = 1; k <= 7; ++k) {
         char text[12];
         snprintf(text, sizeof(text), "%d", k);
-        lv_obj_t *l = label(page, g.fonts.tiny, g.c.dim, "");
-        lv_label_set_text(l, text);
+        t.rpm_ticks[k - 1] = label(page, g.fonts.tiny, g.c.dim, "");
+        lv_label_set_text(t.rpm_ticks[k - 1], text);
         const int px = t.chart_x + (k * 1000 - kDynoFrom) * (t.chart_w - 1) / ((kDynoBins - 1) * kDynoStep);
-        lv_obj_set_pos(l, px - 4, t.chart_y + t.chart_h + 4);
+        lv_obj_set_pos(t.rpm_ticks[k - 1], px - 4, t.chart_y + t.chart_h + 4);
+        snprintf(text, sizeof(text), "%d", (k - 7) * 10);
+        lv_obj_t *tick = t.time_ticks[k - 1] = label(page, g.fonts.tiny, g.c.dim, text);
+        const int time_x = t.chart_x + (k - 1) * (t.chart_w - 1) / 6;
+        lv_obj_set_pos(tick, time_x - (k == 7 ? 4 : 12), t.chart_y + t.chart_h + 4);
+        lv_obj_set_hidden(tick, true);
     }
-    lv_obj_t *rpm = label(page, g.fonts.tiny, g.c.dim, tr(T_RPM_AXIS));
-    lv_obj_set_pos(rpm, t.chart_x + t.chart_w - g.width * 7 / 100, t.chart_y + t.chart_h + g.height * 45 / 1000);
+    t.axis_unit = label(page, g.fonts.tiny, g.c.dim, tr(T_RPM_AXIS));
+    lv_obj_set_pos(t.axis_unit, t.chart_x + t.chart_w - g.width * 7 / 100, t.chart_y + t.chart_h + g.height * 45 / 1000);
+    t.history_draw_bucket = UINT64_MAX;
     // Where the engine is now: a line at its speed, a dot on it for each value.
     t.cursor = shape(page, 0, t.chart_y, g.height >= 720 ? 2 : 1, t.chart_h, 0, g.c.dim, 0, 0);
     lv_obj_set_hidden(t.cursor, true);
@@ -1439,6 +1448,7 @@ float nice_top(float v, float step, float least) {
 // from torque and rpm read together (dyno.hpp).
 void dyno_record(const UiInput &in) {
     TransmissionView &t = g.tm;
+    t.history.record(in.samples[kRpm], in.samples[kTorque], in.now_ms);
     if (t.dyno.record(in.samples[kRpm], in.samples[kTorque], in.now_ms)) {
         t.dyno_dirty = true;
     }
@@ -1450,28 +1460,114 @@ void dyno_reset() {
     t.dyno_dirty = true;
 }
 
+void torque_chart_scale(float ttop, float ptop, bool signed_scale) {
+    TransmissionView &t = g.tm;
+    if (ttop == t.torque_top && ptop == t.power_top && signed_scale == t.signed_scale) {
+        return;
+    }
+    t.torque_top = ttop;
+    t.power_top = ptop;
+    t.signed_scale = signed_scale;
+    char text[64];
+    for (int i = 0; i < 3; ++i) {
+        const float fraction = signed_scale ? static_cast<float>(i - 1) : static_cast<float>(i) / 2.0f;
+        snprintf(text, sizeof(text), "%.0f", static_cast<double>(ttop * fraction));
+        lv_label_set_text(t.torque_labels[i], text);
+        snprintf(text, sizeof(text), "%.0f", static_cast<double>(ptop * fraction));
+        lv_label_set_text(t.power_labels[i], text);
+    }
+    snprintf(text, sizeof(text), "%s  %s", channel_name(kTorque), unit_text(kTorque, g.units));
+    lv_label_set_text(t.torque_legend, text);
+    snprintf(text, sizeof(text), "%s  %s", tr(T_POWER), power_unit());
+    lv_label_set_text(t.power_legend, text);
+}
+
+void draw_torque_curves(const float *xs, const float *torque_y, const float *power_y,
+                        const bool *have, const bool *joins, int count) {
+    const TransmissionView &t = g.tm;
+    if (!t.plot) {
+        return;
+    }
+    lv_draw_buf_t *b = t.plot_buf;
+    const int bw = static_cast<int>(b->header.w), bh = static_cast<int>(b->header.h);
+    const int stride = static_cast<int>(b->header.stride);
+    plot_clear(b->data, bh, stride);
+    // Torque, then power over it. A missing reading or a time gap starts a new line.
+    for (int series = 0; series < 2; ++series) {
+        const float *ys = series ? power_y : torque_y;
+        const uint32_t colour = series ? g.c.second : g.c.fill;
+        if (!have) {
+            plot_line(b->data, bw, bh, stride, xs, ys, count, t.line_width, colour, joins);
+            continue;
+        }
+        for (int k = 0; k < count;) {
+            if (!have[k]) {
+                ++k;
+                continue;
+            }
+            int end = k + 1;
+            while (end < count && have[end]) {
+                ++end;
+            }
+            plot_line(b->data, bw, bh, stride, xs + k, ys + k, end - k, t.line_width, colour);
+            k = end;
+        }
+    }
+    lv_obj_invalidate(t.plot);
+}
+
+void update_torque_history(const UiInput &in) {
+    TransmissionView &t = g.tm;
+    const uint64_t last = in.now_ms / kHistoryStepMs;
+    if (last == t.history_draw_bucket) {
+        return;
+    }
+    t.history_draw_bucket = last;
+    const uint64_t first = last < kHistorySlots - 1 ? 0 : last - (kHistorySlots - 1);
+    int count = 0;
+    float xs[kHistorySlots], torque_y[kHistorySlots], power_y[kHistorySlots];
+    bool joins[kHistorySlots];
+    float torque_max = 0, power_max = 0;
+    bool signed_scale = false;
+    const TorquePoint *previous = NULL;
+    for (uint64_t bucket = first; bucket <= last; ++bucket) {
+        const TorquePoint *point = t.history.at(bucket);
+        if (!point || in.now_ms < point->at_ms || in.now_ms - point->at_ms > kHistoryMs) {
+            continue;
+        }
+        const int i = count++;
+        joins[i] = previous && point->at_ms - previous->at_ms <= kHistoryGapMs;
+        previous = point;
+        const float age = static_cast<float>(in.now_ms - point->at_ms) / kHistoryMs;
+        xs[i] = static_cast<float>(t.plot_room) + (1 - age) * static_cast<float>(t.chart_w - 1);
+        const float q = torque_shown(point->nm), p = power_shown(point->nm, point->rpm);
+        signed_scale |= q < 0;
+        torque_max = fmaxf(torque_max, fabsf(q));
+        power_max = fmaxf(power_max, fabsf(p));
+        torque_y[i] = q;
+        power_y[i] = p;
+    }
+    torque_chart_scale(nice_top(torque_max, 100.0f, 200.0f), nice_top(power_max, 50.0f, 100.0f), signed_scale);
+    const float span = static_cast<float>(t.chart_h - 1);
+    const float scale = signed_scale ? 0.5f : 1.0f, top = static_cast<float>(t.plot_room) + span * scale;
+    for (int i = 0; i < count; ++i) {
+        torque_y[i] = top - span * scale * torque_y[i] / t.torque_top;
+        power_y[i] = top - span * scale * power_y[i] / t.power_top;
+    }
+    draw_torque_curves(xs, torque_y, power_y, NULL, joins, count);
+}
+
 void update_dyno(const UiInput &in) {
     TransmissionView &t = g.tm;
     char text[128];
-    if (t.dyno_dirty) {
+    if (t.show_history) {
+        update_torque_history(in);
+    } else if (t.dyno_dirty) {
         t.dyno_dirty = false;
         const DynoPeaks peaks = t.dyno.peaks(g.units.imperial);
         const float tmax = torque_shown(peaks.torque), pmax = peaks.power;
         const float ttop = nice_top(tmax, 100.0f, 200.0f), ptop = nice_top(pmax, 50.0f, 100.0f);
-        if (ttop != t.torque_top || ptop != t.power_top) {
-            t.torque_top = ttop;
-            t.power_top = ptop;
-            for (int i = 0; i < 3; ++i) {
-                snprintf(text, sizeof(text), "%.0f", static_cast<double>(ttop * static_cast<float>(i) / 2.0f));
-                lv_label_set_text(t.torque_labels[i], text);
-                snprintf(text, sizeof(text), "%.0f", static_cast<double>(ptop * static_cast<float>(i) / 2.0f));
-                lv_label_set_text(t.power_labels[i], text);
-            }
-            snprintf(text, sizeof(text), "%s  %s", channel_name(kTorque), unit_text(kTorque, g.units));
-            lv_label_set_text(t.torque_legend, text);
-            snprintf(text, sizeof(text), "%s  %s", tr(T_POWER), power_unit());
-            lv_label_set_text(t.power_legend, text);
-        }
+        torque_chart_scale(ttop, ptop, false);
         // The points, in the image's pixels: every 200 rpm, each with what its
         // two neighbours saw (1:2:1).
         float xs[kDynoShown], torque_y[kDynoShown], power_y[kDynoShown];
@@ -1493,28 +1589,7 @@ void update_dyno(const UiInput &in) {
             torque_y[k] = room + span * (1 - clampf(torque_shown(nm) / ttop, 0, 1));
             power_y[k] = room + span * (1 - clampf(power_shown(nm, rpm) / ptop, 0, 1));
         }
-        if (t.plot) {
-            lv_draw_buf_t *b = t.plot_buf;
-            const int bw = static_cast<int>(b->header.w), bh = static_cast<int>(b->header.h);
-            const int stride = static_cast<int>(b->header.stride);
-            plot_clear(b->data, bh, stride);
-            // Torque, then power over it; a gap in the speeds seen ends a line.
-            for (int series = 0; series < 2; ++series) {
-                const float *ys = series ? power_y : torque_y;
-                for (int k = 0; k < kDynoShown;) {
-                    int end = k;
-                    while (end < kDynoShown && have[end]) {
-                        ++end;
-                    }
-                    if (end > k) {
-                        plot_line(b->data, bw, bh, stride, xs + k, ys + k, end - k, t.line_width,
-                                  series ? g.c.second : g.c.fill);
-                    }
-                    k = end + 1;
-                }
-            }
-            lv_obj_invalidate(t.plot);
-        }
+        draw_torque_curves(xs, torque_y, power_y, have, NULL, kDynoShown);
         if (peaks.torque_rpm) {
             char value[24], rpm[16], torque_at[48], power_at[48];
             snprintf(value, sizeof(value), "%.0f %s", static_cast<double>(tmax), unit_text(kTorque, g.units));
@@ -1541,7 +1616,7 @@ void update_dyno(const UiInput &in) {
         const int x = t.chart_x + static_cast<int>(f * static_cast<float>(t.chart_w - 1));
         const int th = static_cast<int>(clampf(tv / t.torque_top, 0, 1) * static_cast<float>(t.chart_h - 1));
         const int ph = static_cast<int>(clampf(pv / t.power_top, 0, 1) * static_cast<float>(t.chart_h - 1));
-        const bool inside = rpm >= kDynoFrom;
+        const bool inside = !t.show_history && rpm >= kDynoFrom;
         lv_obj_set_hidden(t.cursor, !inside);
         // A dot lying on the axis (overrun, idling) says nothing and covers the
         // other one: the line alone then.
@@ -1769,6 +1844,8 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
     // Reset peaks forget them) and that the car is a diesel.
     const bool again = built_once_;
     const Dyno dyno = g.tm.dyno;
+    const TorqueHistory history = g.tm.history;
+    const bool show_history = again && g.tm.show_history;
     const bool diesel = again && g.diesel;
     memset(&g, 0, sizeof(g));
     g.diesel = diesel;
@@ -1846,6 +1923,7 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
     build_info(g.pages[kConnection]);
     if (again) {
         g.tm.dyno = dyno;
+        g.tm.history = history;
         g.tm.dyno_dirty = true;
         int speeds = 0;
         for (int i = 0; i < kDynoBins; ++i) {
@@ -1857,6 +1935,7 @@ bool Ui::init(lv_obj_t *screen, int width, int height) {
     }
     built_ = built_once_ = true;
     configure(g.units, g.boost_max);
+    show_torque_history(show_history);
     show_page(page_);
     return true;
 }
@@ -1886,6 +1965,9 @@ void Ui::configure(const Units &units, float boost_max) {
     if (!built_) {
         return;
     }
+    g.tm.torque_top = 0;
+    g.tm.dyno_dirty = true;
+    g.tm.history_draw_bucket = UINT64_MAX;
     for (int i = 0; i < kGauges; ++i) {
         configure_gauge(g.gauges[i]);
     }
@@ -1938,6 +2020,28 @@ void Ui::turn(int detents) {
         p += kPageCount;
     }
     show_page(p);
+}
+
+void Ui::show_torque_history(bool show) {
+    TransmissionView &t = g.tm;
+    if (!built_ || t.show_history == show) {
+        return;
+    }
+    t.show_history = show;
+    t.history_draw_bucket = UINT64_MAX;
+    t.dyno_dirty = true;
+    for (int i = 0; i < 7; ++i) {
+        lv_obj_set_hidden(t.rpm_ticks[i], show);
+        const bool fits = t.chart_w / 6 >= g.height * 6 / 100 || i % 3 == 0;
+        lv_obj_set_hidden(t.time_ticks[i], !show || !fits);
+    }
+    lv_label_set_text(t.axis_unit, show ? "s" : tr(T_RPM_AXIS));
+    lv_obj_set_hidden(t.peak_text, show);
+}
+
+void Ui::clear_torque_history() {
+    g.tm.history = TorqueHistory{};
+    g.tm.history_draw_bucket = UINT64_MAX;
 }
 
 void Ui::update(const UiInput &in) {

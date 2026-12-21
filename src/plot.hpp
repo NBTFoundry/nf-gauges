@@ -15,10 +15,11 @@ void plot_clear(uint8_t *argb, int height, int stride);
 /* Draws a line `line_width` pixels wide through the `n` points over what the
  * image holds (bytes B, G, R, A per pixel, straight alpha). The points are in
  * pixels, (0, 0) the middle of the first one, their x rising; between them
- * the curve never passes over or under its two neighbours. One point is a
- * dot. False when memory is short (nothing is drawn). */
+ * the curve never passes over or under its two neighbours. A false joins[i]
+ * starts a new stroke at i. One point is a dot. False when memory is short
+ * (nothing is drawn). */
 bool plot_line(uint8_t *argb, int width, int height, int stride, const float *x, const float *y, int n,
-               float line_width, uint32_t rgb);
+               float line_width, uint32_t rgb, const bool *joins = nullptr);
 
 } // namespace gauges
 

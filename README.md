@@ -69,6 +69,11 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 </tr>
 </table>
 
+On **TRANSMISSION**, tilt the controller down for the last 60 seconds of
+torque and power, or up for the RPM graph. Turning the knob still changes
+pages. The time graph uses paired torque and RPM samples from the current
+session and leaves gaps when readings are missing.
+
 ## Data
 
 - **DME via the gateway** (HSFZ, UDS, read-only): the standard OBD values

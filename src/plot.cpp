@@ -56,22 +56,7 @@ float slope_at(const float *x, const float *y, int n, int i) {
     return fabsf(mean) > 3 * least ? (mean < 0 ? -3 * least : 3 * least) : mean;
 }
 
-} // namespace
-
-void plot_clear(uint8_t *argb, int height, int stride) {
-    memset(argb, 0, static_cast<size_t>(height) * static_cast<size_t>(stride));
-}
-
-bool plot_line(uint8_t *argb, int width, int height, int stride, const float *x, const float *y, int n,
-               float line_width, uint32_t rgb) {
-    if (n < 1 || width < 1 || height < 1) {
-        return true;
-    }
-    uint8_t *cover = static_cast<uint8_t *>(calloc(static_cast<size_t>(width), static_cast<size_t>(height)));
-    if (!cover) {
-        return false;
-    }
-    const float half = line_width / 2;
+void cover_curve(uint8_t *cover, int width, int height, const float *x, const float *y, int n, float half) {
     if (n == 1) {
         cover_stroke(cover, width, height, x[0], y[0], x[0], y[0], half);
     }
@@ -89,6 +74,31 @@ bool plot_line(uint8_t *argb, int width, int height, int stride, const float *x,
             ax = bx;
             ay = by;
         }
+    }
+}
+
+} // namespace
+
+void plot_clear(uint8_t *argb, int height, int stride) {
+    memset(argb, 0, static_cast<size_t>(height) * static_cast<size_t>(stride));
+}
+
+bool plot_line(uint8_t *argb, int width, int height, int stride, const float *x, const float *y, int n,
+               float line_width, uint32_t rgb, const bool *joins) {
+    if (n < 1 || width < 1 || height < 1) {
+        return true;
+    }
+    uint8_t *cover = static_cast<uint8_t *>(calloc(static_cast<size_t>(width), static_cast<size_t>(height)));
+    if (!cover) {
+        return false;
+    }
+    for (int first = 0; first < n;) {
+        int end = first + 1;
+        while (end < n && (!joins || joins[end])) {
+            ++end;
+        }
+        cover_curve(cover, width, height, x + first, y + first, end - first, line_width / 2);
+        first = end;
     }
     const float colour[3] = {static_cast<float>(rgb & 0xFF), static_cast<float>((rgb >> 8) & 0xFF),
                              static_cast<float>((rgb >> 16) & 0xFF)}; // B, G, R

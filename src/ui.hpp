@@ -77,6 +77,8 @@ public:
         return page_;
     }
     void turn(int detents);
+    void show_torque_history(bool show);
+    void clear_torque_history();
     /* Updates every visible widget; call once per frame before LVGL draws. */
     void update(const UiInput &in);
     void set_drivetrain(Drivetrain drivetrain);

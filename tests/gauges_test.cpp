@@ -1138,6 +1138,42 @@ void test_dyno() {
     CHECK(dyno.peaks(false).torque_rpm == 0 && dyno.torque(0) < 0);
 }
 
+void test_torque_history() {
+    TorqueHistory history = {};
+    Sample rpm = {}, torque = {};
+    rpm.valid = torque.valid = true;
+    rpm.value = 2300;
+    torque.value = -12;
+    rpm.at_ms = torque.at_ms = 1000;
+    history.record(rpm, torque, 1000);
+    const TorquePoint *sample = history.at(1000 / kHistoryStepMs);
+    CHECK(sample && sample->nm == -12 && sample->rpm == 2300);
+
+    // A later RPM read must not overwrite the RPM paired with an old torque.
+    rpm.at_ms = 1100;
+    rpm.value = 3400;
+    history.record(rpm, torque, 1100);
+    CHECK(sample && sample->rpm == 2300);
+    // Keep the latest complete pair in the same bucket, including zero torque.
+    rpm.at_ms = torque.at_ms = 1200;
+    torque.value = 0;
+    history.record(rpm, torque, 1200);
+    CHECK(sample && sample->at_ms == 1200 && sample->nm == 0 && sample->rpm == 3400);
+
+    rpm.at_ms = 1300;
+    torque.at_ms = 1600;
+    history.record(rpm, torque, 1600);
+    CHECK(!history.at(1600 / kHistoryStepMs));
+    rpm.at_ms = 1600;
+    history.record(rpm, torque, 2300);
+    CHECK(!history.at(1600 / kHistoryStepMs));
+    // After wrap, the slot belongs to the new timestamp only.
+    rpm.at_ms = torque.at_ms = 1000 + kHistorySlots * kHistoryStepMs;
+    history.record(rpm, torque, torque.at_ms);
+    CHECK(!history.at(1000 / kHistoryStepMs));
+    CHECK(history.at(torque.at_ms / kHistoryStepMs));
+}
+
 void test_channel_table() {
     for (int c = 0; c < kCustom1; ++c) {
         const ChannelInfo &info = channel_info(c);
@@ -1181,6 +1217,12 @@ void test_plot() {
     gauges::plot_clear(image, kH, kW * 4);
     CHECK(gauges::plot_line(image, kW, kH, kW * 4, x, y, 1, 3.0f, 0xFFFFFF));
     CHECK(image[(8 * kW + 2) * 4 + 3] == 255 && image[(8 * kW + 6) * 4 + 3] == 0);
+    // Samples on either side of a dropout are visible without a connecting stroke.
+    gauges::plot_clear(image, kH, kW * 4);
+    const bool joins[] = {false, true, false};
+    CHECK(gauges::plot_line(image, kW, kH, kW * 4, x, y, 3, 1.0f, 0xFFFFFF, joins));
+    CHECK(image[(8 * kW + 10) * 4 + 3] && image[(8 * kW + 21) * 4 + 3]);
+    CHECK(!image[(8 * kW + 16) * 4 + 3]);
 }
 
 void test_phone_page() {
@@ -1299,6 +1341,7 @@ int main() {
     test_plot();
     test_transmission();
     test_dyno();
+    test_torque_history();
     test_phone_page();
     if (g_failures) {
         fprintf(stderr, "%d of %d checks failed\n", g_failures, g_checks);
