@@ -18,8 +18,8 @@ its own gateway: no OBD adapter. An application of
 [NBT App SDK](https://github.com/NBTFoundry/sdk), drawn with its UI kit
 ([LVGL](https://lvgl.io)) in NBT Manager's theme (BMW, MINI, Supra) and
 language (English, French, German, Italian, Spanish, Chinese, Japanese). For
-BMW NBT Evo (iDrive 6) in F-series cars, and the original NBT (its own
-package, `gauges-<version>-x86.nbt`; [below](#the-original-nbt)).
+BMW NBT EVO (iDrive 6) in F-series cars, and the NBT (its own
+package, `gauges-<version>-x86.nbt`; [below](#the-nbt)).
 
 **Status:** test build, not yet run in a car ([car test](docs/car-test.md)).
 Never interact with the screen while driving.
@@ -107,7 +107,9 @@ session and leaves gaps when readings are missing.
   the battery's charge, fuel and range.
 - **Demo**: a simulated drive.
 
-### The original NBT
+<a id="the-original-nbt"></a>
+
+### The NBT
 
 The same application, built for its Intel CPU: the pages are drawn by the CPU
 (that unit's graphics have no shader compiler). It reads the DME and iDrive's
@@ -171,7 +173,7 @@ in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by
 ```sh
 make -j"$(nproc)" host && make test   # the SDK (with LVGL) is ../sdk
 make qnx qnx-check vm-test            # head unit build, QNX 6.5 checks
-make qnx qnx-check vm-test package QNX_CPU=x86 BUILD_DIR=build/x86   # the original NBT (NASM)
+make qnx qnx-check vm-test package QNX_CPU=x86 BUILD_DIR=build/x86   # the NBT (NASM)
 make text                             # after editing text/*.txt
 make anims                            # docs/screens/*.webp (NBT_THEME, NBT_LANGUAGE)
 ```
@@ -181,8 +183,8 @@ the fonts of their Chinese and Japanese characters (`src/fonts`, Noto Sans
 CJK).
 
 CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`
-(SDK 0.23.1). A release carries `gauges-X.Y.Z.nbt` (NBT Evo) and
-`gauges-X.Y.Z-x86.nbt` (the original NBT, the same sources).
+(SDK 0.23.1). A release carries `gauges-X.Y.Z.nbt` (NBT EVO) and
+`gauges-X.Y.Z-x86.nbt` (the NBT, the same sources).
 
 ## License
 
