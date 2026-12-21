@@ -36,7 +36,7 @@ jobs:
 
   release:
     needs: pins
-    uses: NBTFoundry/manager/.github/workflows/app-release.yml@8fedb1ab0efbb06504a0ee490fb5a13fa9983162 # manager 0.51.0 + every release a pre-release unless prerelease: false
+    uses: NBTFoundry/manager/.github/workflows/app-release.yml@7d9a1b307270efee34dfd2ee1365fbbe16aaa5bc # manager 0.51.1: sdk-ref-x86 (the NBT package on an SDK of its own), every release a pre-release unless prerelease: false
     permissions:
       contents: write
       packages: read
