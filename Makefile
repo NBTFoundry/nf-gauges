@@ -10,6 +10,8 @@
 #   qnx-check         its imports exist on the car (QNX 6.5.0 SP1)
 #   vm-test           its health check in the QNX 6.5 SP1 VM (the screens, one frame)
 #   package           the signed package (APP_KEY, APP_VERSION, APP_SEQ)
+# QNX_CPU=x86 BUILD_DIR=build/x86 builds qnx, qnx-check, vm-test and package for
+# the original NBT (its x86 VM; gauges-<version>-x86.nbt, platform qnx6.5-x86).
 #   text              src/text.* and src/fonts from text/ (the SDK's ui_text.py,
 #                     make_ui_fonts.py; NOTO_CJK); `make test` checks both
 #   notice            legal/NOTICE.txt (`make test` checks it)
@@ -201,8 +203,8 @@ $(QNX_APP): $(QNX_APP)-unstripped
 
 qnx: $(QNX_APP)
 
-# The car runs QNX 6.5.0 SP1: the program's imports must exist there; libKD
-# calls its kdMain.
+# The car runs QNX 6.5.0 SP1: the program's imports must exist there (the
+# sysroot's folder of the program's CPU); libKD calls its kdMain.
 QNX65_SP1_SYSROOT ?= $(HOME)/src/tools/qnx-6.5sp1-tools/sdk/target/qnx6
 qnx-check: qnx
 	@$(NBT_LLVM_BIN)/llvm-nm -D --defined-only $(QNX_APP)-unstripped | grep -qw kdMain \
@@ -215,7 +217,8 @@ qnx-check: qnx
 # The health check in the QNX 6.5 SP1 VM (no display there): the screens are
 # built and one frame is drawn off screen, then ready.
 VM_DIR := $(BUILD_DIR)/vm
-# The car's first frame must be the desktop's, every byte (NEON LVGL there):
+# The car's first frame must be the desktop's, every byte (NEON LVGL on Evo,
+# its portable path and the CPU-drawn window on the original NBT):
 # tools/first_frame.py runs the desktop build's health check for it.
 vm-test: $(QNX_APP) $(HOST_APP)
 	@mkdir -p $(VM_DIR)
@@ -227,9 +230,11 @@ vm-test: $(QNX_APP) $(HOST_APP)
 		-x 'screens ready, 1280x480' -x "$$frame" \
 		$(VM_DIR)/nbt-gauges
 
-# --- The signed package ---
+# --- The signed package; QNX_CPU=x86: the original NBT's,
+# gauges-<version>-x86.nbt ---
 PACKAGE_INPUT ?= $(QNX_APP)
-PACKAGE := $(BUILD_DIR)/gauges-$(APP_VERSION).nbt
+PACKAGE := $(BUILD_DIR)/gauges-$(APP_VERSION)$(if $(filter x86,$(QNX_CPU)),-x86).nbt
+PACKAGE_PLATFORM := $(if $(filter x86,$(QNX_CPU)),--platform qnx6.5-x86)
 PACKAGE_ARGS := release/package.args
 
 package: $(PACKAGE_INPUT)
@@ -237,7 +242,7 @@ package: $(PACKAGE_INPUT)
 	@test -f "$(NBT_MGR_DIR)/tools/package.py" || { echo "NBT_MGR_DIR=$(NBT_MGR_DIR) has no tools/package.py"; exit 1; }
 	@test -n "$(APP_VERSION)" -a -n "$(APP_SEQ)" || { echo "APP_VERSION and APP_SEQ must be given"; exit 1; }
 	rm -f $(PACKAGE)
-	$(PYTHON) $(NBT_MGR_DIR)/tools/package.py @$(PACKAGE_ARGS) \
+	$(PYTHON) $(NBT_MGR_DIR)/tools/package.py @$(PACKAGE_ARGS) $(PACKAGE_PLATFORM) \
 		--version "$(APP_VERSION)" --sequence "$(APP_SEQ)" --key "$(APP_KEY)" \
 		--output $(PACKAGE) $(PACKAGE_INPUT)
 

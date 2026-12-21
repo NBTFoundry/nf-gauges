@@ -3,7 +3,8 @@
 # workflow builds it without the QNX SDP (the NBT toolchain's QNX target, through the
 # SDK; no private image), signs it with the apps key (this repository's "release"
 # environment, secret APPS_SIGNING_KEY, after approval) and publishes
-# gauges-X.Y.Z.nbt. The tag gives the version and the sequence; release/package.args
+# gauges-X.Y.Z.nbt, and gauges-X.Y.Z-x86.nbt for the original NBT (the same
+# sources with QNX_CPU=x86). The tag gives the version and the sequence; release/package.args
 # describes the package; release/sdk.ref names the NBTFoundry/sdk commit it builds
 # against (ci.yml reads the same file).
 name: Release
@@ -45,3 +46,8 @@ jobs:
       sdk-ref: ${{ needs.pins.outputs.sdk }}
       build: make -j"$(nproc)" qnx qnx-check
       payload: build/nbt-gauges-qnx
+      # The SDK's x86 library assembles OpenH264's decoder with NASM.
+      build-x86: >-
+        { command -v nasm >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends nasm; }; }
+        && make -j"$(nproc)" qnx qnx-check QNX_CPU=x86 BUILD_DIR=build/x86
+      payload-x86: build/x86/nbt-gauges-qnx
