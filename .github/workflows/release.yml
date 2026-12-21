@@ -46,8 +46,6 @@ jobs:
       sdk-ref: ${{ needs.pins.outputs.sdk }}
       build: make -j"$(nproc)" qnx qnx-check
       payload: build/nbt-gauges-qnx
-      # The SDK's x86 library assembles OpenH264's decoder with NASM.
       build-x86: >-
-        { command -v nasm >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends nasm; }; }
-        && make -j"$(nproc)" qnx qnx-check QNX_CPU=x86 BUILD_DIR=build/x86
+        make -j"$(nproc)" qnx qnx-check QNX_CPU=x86 BUILD_DIR=build/x86
       payload-x86: build/x86/nbt-gauges-qnx

@@ -181,7 +181,7 @@ the fonts of their Chinese and Japanese characters (`src/fonts`, Noto Sans
 CJK).
 
 CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`
-(SDK 0.23.0). A release carries `gauges-X.Y.Z.nbt` (NBT Evo) and
+(SDK 0.23.1). A release carries `gauges-X.Y.Z.nbt` (NBT Evo) and
 `gauges-X.Y.Z-x86.nbt` (the original NBT, the same sources).
 
 ## License

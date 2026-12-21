@@ -82,8 +82,5 @@ jobs:
       - run: make -C sdk toolchain
       - if: matrix.cpu == 'arm'
         run: make -C app -j"$(nproc)" qnx qnx-check
-      # The SDK's x86 library assembles OpenH264's decoder with NASM.
-      - if: matrix.cpu == 'x86'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nasm
       - if: matrix.cpu == 'x86'
         run: make -C app -j"$(nproc)" qnx qnx-check QNX_CPU=x86 BUILD_DIR=build/x86
