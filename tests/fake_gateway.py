@@ -15,7 +15,8 @@ first `nox_cold` answers of 0x83. The DSC refuses DBE4 (the wheel speeds
 read without a definition file) unless `wheels`; the gearbox DA27, 4423 and
 DA12 (its selector lever, shift program and oil temperature) unless `gearbox`
 (lever, program, degrees Celsius), an 8HP's codes, which a test may change
-while it runs, or "other": another gearbox's layouts (2 bytes, 1 byte, 1 byte).
+while it runs, or "other": another gearbox's layouts (2 bytes, 1 byte, 1 byte). `dde`: the diagnostic index of a
+G31 525d's DDE 8, with its own identifiers' records (identifier -> bytes).
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -91,7 +92,8 @@ class Engine:
                 # Rail A: commanded 300 bar, 299 bar, 40 C.
                 0x6D: bytes([0x07, 0x0B, 0xB8, 0x0B, 0xAE, 0x50, 0, 0, 0, 0, 0]),
                 0x70: bytes([0x02, 0, 0, 0x09, 0x63, 0, 0, 0, 0, 0]),  # sensor A: 75.1 kPa
-                0x78: bytes([0x01, 0x13, 0x24, 0, 0, 0, 0, 0, 0]),     # exhaust 450 C
+                # Exhaust 450 C, before the filter 375 C, after it 316 C.
+                0x78: bytes([0x07, 0x13, 0x24, 0x10, 0x36, 0x0D, 0xE8, 0, 0]),
                 0x7A: bytes([0x01, 0x00, 0x78, 0, 0, 0, 0]),           # drop 1.2 kPa
                 0x83: bytes([0x03, 0x00, 0x96, 0x00, 0x0A, 0, 0, 0, 0]),  # NOx 150 ppm (warm)
                 0x88: bytes(13),                                       # SCR (not read)
@@ -153,10 +155,11 @@ class FakeGateway:
 
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
                  uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0,
-                 forget_after=None, wheels=False, gearbox=None):
+                 forget_after=None, wheels=False, gearbox=None, dde=None):
         self.engine = Engine(diesel, diesel01, diesel01b)
         self.wheels = wheels
         self.gearbox = gearbox
+        self.dde = dde
         self.nox_cold = nox_cold  # 0x83's answers before its sensor is ready
         self.refuse_tester = refuse_tester
         self.batch = batch
@@ -324,7 +327,9 @@ class FakeGateway:
 
     def record(self, did):
         if did == 0xF150:
-            return b"\x00\x00\x2b\x01"
+            return b"\x0f\x1f\xe8" if self.dde is not None else b"\x00\x00\x2b\x01"
+        if self.dde and did in self.dde:
+            return self.dde[did]
         if did >> 8 == 0xF4:
             return self.pid(did & 0xFF) if self.uds_obd else None
         if did in self.engine.defined():

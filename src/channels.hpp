@@ -220,6 +220,9 @@ int more_channels(const Sample *samples, int *out, int max);
 /* TEMPERATURES' last tile: the catalyst, or the exhaust gas when only that
  * has a value (most diesels give no catalyst temperature). */
 int temperatures_last(const Sample *samples);
+/* TEMPERATURES' fourth tile: the charge air, or the gearbox's oil when only
+ * that has a value (many cars give no charge air temperature). */
+int temperatures_fourth(const Sample *samples);
 /* ENGINE's third gauge: the timing; on a diesel that gives none (most DDEs
  * have no injection timing), the particulate filter's load, else the oil. */
 int engine_third(const Sample *samples, bool diesel);
