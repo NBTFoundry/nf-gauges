@@ -36,7 +36,15 @@ BMW AG; QNX is a trademark of BlackBerry Limited.
   hold a finger on the screen.
 - **Close:** BACK, or swipe right across the screen.
 
-This package requires bridge 1.10.
+This package requires bridge 1.25.
+
+**RPM and gear in HUD** is off by default. Start the shared HUD renderer
+with a matching guidance profile, then enable the setting while parked.
+Gauges supplies current engine speed and gear while its screen is active.
+Missing readings are omitted. Demo mode never feeds the HUD. A route or
+a direct cluster writer takes priority. The installation review includes
+**send car commands** for the display request. The app receives no raw
+cluster access.
 
 ## Phone page
 

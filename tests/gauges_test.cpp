@@ -4,6 +4,10 @@
 // iDrive's JSON, wheel slip, the particulate filter's values, a diesel's
 // gauges.
 #include <math.h>
+#include <sys/socket.h>
+#include <fcntl.h>
+#include "hud.hpp"
+#include "nbt/app/clock.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1340,7 +1344,39 @@ void test_phone_page() {
     CHECK(!strcmp(channel_name(kNox), "NOX") && !strcmp(unit_text(kNox, metric), "ppm"));
 }
 
+static void test_hud() {
+    HeadUp hud;
+    int sockets[2];
+    CHECK(!socketpair(AF_UNIX, SOCK_DGRAM, 0, sockets));
+    for (int fd : sockets) CHECK(!fcntl(fd, F_SETFL, O_NONBLOCK));
+    hud.init(sockets[0]);
+    nbt_hud_frame f = nbt_hud_make(NBT_HUD_FEATURES, nbt::app::monotonic_ms(), 0, 7);
+    CHECK(send(sockets[1], &f, sizeof(f), 0) == sizeof(f));
+    Store store;
+    Sample samples[kChannelCount];
+    store.set(kGear, 3, kDemo, 1000);
+    store.set(kRpm, 3200, kDemo, 1000);
+    store.snapshot(samples);
+    hud.update(samples, 1000, true);
+    CHECK(recv(sockets[1], &f, sizeof(f), 0) < 0);
+    store.set(kGear, -1, kCarData, 1200);
+    store.set(kRpm, 1500, kDme, 1200);
+    store.snapshot(samples);
+    hud.update(samples, 1300, false);
+    CHECK(recv(sockets[1], &f, sizeof(f), 0) < 0);
+    hud.update(samples, 1400, true);
+    CHECK(recv(sockets[1], &f, sizeof(f), 0) == sizeof(f));
+    CHECK(f.kind == NBT_HUD_DRIVE && nbt_hud_number(f) == 1500 && f.detail == 2);
+    hud.update(samples, 1500, true);
+    CHECK(recv(sockets[1], &f, sizeof(f), 0) < 0);
+    hud.update(samples, 2300, true);
+    CHECK(recv(sockets[1], &f, sizeof(f), 0) == sizeof(f) && f.kind == NBT_HUD_CLEAR);
+    close(sockets[0]);
+    close(sockets[1]);
+}
+
 int main() {
+    test_hud();
     test_hsfz_frames();
     test_hsfz_ident();
     test_addresses();

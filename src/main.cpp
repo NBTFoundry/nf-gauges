@@ -12,6 +12,7 @@
 #include "channels.hpp"
 #include "defs.hpp"
 #include "dme.hpp"
+#include "hud.hpp"
 #include "nbt/app/car_data.hpp"
 #include "nbt/app/clock.hpp"
 #include "nbt/app/files.hpp"
@@ -43,6 +44,7 @@ struct Config {
     SourceMode mode;
     gauges::Drivetrain drivetrain;
     bool debug;
+    bool hud;
 };
 
 Config read_config(const nbt::app::Settings &s) {
@@ -65,6 +67,7 @@ Config read_config(const nbt::app::Settings &s) {
              : !strcmp(source, "demo")    ? gauges::kSourceDemo
                                           : gauges::kSourceAuto;
     c.debug = !strcmp(s.get("debug_log", "off"), "on");
+    c.hud = !strcmp(s.get("hud", "off"), "on");
     return c;
 }
 
@@ -246,6 +249,8 @@ int main(int argc, char **argv) {
     nbt::app::CarData car;
     const bool car_data = car.init();
     gauges::PhonePage phone;
+    gauges::HeadUp hud;
+    if (user) hud.init();
     nbt::app::log_info("phone page %s", user && phone.init() ? "on" : "off");
     if (user) {
         dme.set_definitions(*defs);
@@ -354,6 +359,7 @@ int main(int argc, char **argv) {
                 nbt::app::log_info("screens built again, %dx%d", window.width(), window.height());
             }
             store->snapshot(samples);
+            hud.update(samples, now, config.hud && config.mode != gauges::kSourceDemo);
             gauges::UiInput ui_in;
             ui_in.samples = samples;
             ui_in.now_ms = now;
@@ -382,6 +388,7 @@ int main(int argc, char **argv) {
             phone.show(phone_in, in.turn != 0 || tapped != gauges::PhonePage::kNone);
             window.show(own);
         }
+        if (!window.has_window()) hud.clear();
         // About 30 frames a second, sooner with input.
         const uint64_t spent = nbt::app::monotonic_ms() - frame_start;
         window.wait(spent < static_cast<uint64_t>(kFrameMs) ? static_cast<unsigned>(kFrameMs - spent) : 1u);
@@ -389,6 +396,7 @@ int main(int argc, char **argv) {
     nbt::app::log_stage("closing");
     lifecycle.send_ready();
     const bool dme_stopped = dme.stop(1200);
+    hud.clear();
     delete[] samples;
     delete defs;
     ui.release();

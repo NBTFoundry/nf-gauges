@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # The package description for tools/package.py (NBTFoundry/manager): one argument
 # per line. `make package` and the release workflow both use it; they add the
-# version, sequence, key, output and executable. Bridge 1.10: an ordinary QNX
+# version, sequence, key, output and executable. Bridge 1.25: an ordinary QNX
 # program built with the NBT toolchain (no runner); it draws on the manager's
 # surface (show) and turns pages with the controller. Optional: iDrive's car
 # data (the names src/sources.cpp reads, in that order), definition files
@@ -14,11 +14,11 @@ gauges
 --compat
 nbt_6.5_armv7
 --bridge
-1.10
+1.25
 --bridge-uses
 show,controller
 --bridge-optional
-status,live-settings,car-data,files,diag,touch,companion
+status,live-settings,car-data,files,diag,touch,companion,hud
 --bridge-diag
 12:read,13:read,18:read,19:read,29:read
 --bridge-cds
@@ -37,6 +37,8 @@ boost_scale|Boost gauge top|2bar|1bar,1-5bar,2bar,2-5bar,3bar
 drivetrain|Drivetrain|auto|auto,rwd,xdrive
 --setting
 debug_log|Debug log|off|off,on
+--setting
+hud|RPM and gear in HUD|off|off,on
 # What the phone app shows before an install (NBT Manager's PROTOCOL.md,
 # "Package information").
 --property
@@ -51,6 +53,8 @@ On a diesel, the particulate filter. The transmission: gear, wheel speeds and sl
 Reads the engine computer (DME) through the car's gateway, read-only, as a diagnostic tester does.
 --text
 iDrive's own car data fills in what the DME does not give.
+--text
+Optional RPM and gear in the HUD require the shared display renderer.
 --text=
 --text
 Do not interact with it while driving.
