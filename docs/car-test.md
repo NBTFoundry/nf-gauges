@@ -44,6 +44,7 @@ unit's own link? The CONNECTION page shows it.
 | C7 | TRANSMISSION page; turn the steering wheel to the **left**, about half a turn, then right | STEERING follows (**L** to the left), the drawn front wheels turn the same way; **take a photo** at full left. If L/R or the wheels go the wrong way, say so |
 | C8 | Still on TRANSMISSION, in P or N: blip the throttle to 3000 rpm and up to 4500 | TORQUE & POWER: two curves appear between idle and the highest rpm reached (low, no load), a line and its two dots follow the engine (the line alone at no load). Drive mode switch: the mode text follows (SPORT, COMFORT...) |
 | C8b | Still on TRANSMISSION, foot on the brake: the selector from **D** to the left (**S**), tap **+** (**M**), back to **D** | Within a second or two GEAR shows S1, M1, D1, as the cluster. Without the gearbox's values (log: `dme: 18 da27 ... left out`), S1 in Sport and D1 otherwise |
+| C8c | Still on TRANSMISSION, engine warm | GEARBOX OIL shows a temperature that rises slowly while driving. Without it, the log says why (`dme: 18 da12 ...`) |
 | C9 | Settings › **Drivetrain: xdrive** (then back to **auto**) | The front shaft and axle appear on the car; DRIVE shows FRONT/REAR `--` without a definition file |
 | C10 | Turn through all seven pages, BACK | Each page draws without flicker; BACK closes Gauges |
 

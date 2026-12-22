@@ -877,14 +877,15 @@ void test_wheels() {
     CHECK(set->error_count == 1 && strstr(set->errors[0], "wheel speeds"));
     // A file's wheel speed: no built-in ones (all four replaced); the
     // gearbox's still.
-    CHECK(definitions_add_built_in(set) == 2 && set->count == 3);
+    CHECK(definitions_add_built_in(set) == 3 && set->count == 4);
     CHECK(set->defs[1].channel == kGearLever && set->defs[2].channel == kShiftProgram);
+    CHECK(set->defs[3].channel == kGearboxTemp);
     // Without: the DSC's DBE4, after the file's other values, signed, in
     // 1/100 km/h, read every cycle.
     memset(set, 0, sizeof(*set));
     const char other[] = "corr1,,,12,4A10,1,s8,0.375,1,0,,\n";
     CHECK(definitions_parse(set, "dme.csv", other, sizeof(other) - 1) == 1);
-    CHECK(definitions_add_built_in(set) == 6 && set->count == 7);
+    CHECK(definitions_add_built_in(set) == 7 && set->count == 8);
     CHECK(!set->defs[0].built_in);
     for (int i = 0; i < 4; ++i) {
         const Definition &w = set->defs[1 + i];
@@ -907,11 +908,31 @@ void test_wheels() {
     const uint8_t s4423[] = {0x00, 0x02};
     CHECK(definition_value(program, s4423, sizeof(s4423), &g) && g == 2);
     CHECK(!definition_value(program, s4423, 1, &g));
-    // A file's shift program: the gearbox's two left out, the wheels added.
+    // Its oil temperature (DA12, exactly 2), raw - 48 degrees Celsius, in turn;
+    // the ends of a byte are no reading.
+    const Definition oil = set->defs[7];
+    CHECK(oil.channel == kGearboxTemp && oil.ecu == 0x18 && oil.did == 0xDA12 && oil.pos == 1);
+    CHECK(oil.size == 2 && oil.length == 2 && !oil.fast && oil.built_in);
+    const uint8_t warm[] = {0x00, 0x84}, frost[] = {0x00, 0x14}, zero[] = {0x00, 0x00}, full[] = {0x00, 0xFF},
+                  none[] = {0xFF, 0xFF};
+    CHECK(definition_value(oil, warm, sizeof(warm), &g) && g == 84);
+    CHECK(definition_value(oil, frost, sizeof(frost), &g) && g == -28);
+    g = 1;
+    CHECK(!definition_value(oil, zero, sizeof(zero), &g) && !definition_value(oil, full, sizeof(full), &g));
+    CHECK(!definition_value(oil, none, sizeof(none), &g) && !definition_value(oil, warm, 1, &g) && g == 1);
+    // A file's own: it alone, as the file says; the lever and program stay.
+    memset(set, 0, sizeof(*set));
+    const char own_oil[] = "gearbox_temp,,,18,DA99,1,u8,1,1,-40,,\n";
+    CHECK(definitions_parse(set, "oil.csv", own_oil, sizeof(own_oil) - 1) == 1);
+    CHECK(definitions_add_built_in(set) == 6 && set->count == 7 && set->defs[6].channel == kShiftProgram);
+    const uint8_t zero_raw[] = {0x00};
+    CHECK(definition_value(set->defs[0], zero_raw, 1, &g) && g == -40); // no limits
+    // A file's shift program: the gearbox's two left out, the wheels and oil added.
     memset(set, 0, sizeof(*set));
     const char gearbox[] = "shift_program,,,18,4423,1,u16,1,1,0,,\n";
     CHECK(definitions_parse(set, "egs.csv", gearbox, sizeof(gearbox) - 1) == 1);
-    CHECK(definitions_add_built_in(set) == 4 && set->count == 5 && set->defs[4].channel == kWheelRR);
+    CHECK(definitions_add_built_in(set) == 5 && set->count == 6 && set->defs[4].channel == kWheelRR);
+    CHECK(set->defs[5].channel == kGearboxTemp);
     const uint8_t speeds[] = {0x13, 0x88, 0x13, 0x92, 0xEC, 0x78, 0x00, 0x00}; // 50, 50.1, -50, 0
     float v = 0;
     CHECK(definition_value(set->defs[1], speeds, sizeof(speeds), &v) && fabsf(v - 50.0f) < 1e-3f);
@@ -921,9 +942,9 @@ void test_wheels() {
     // No room for the wheels: the gearbox alone; for neither: none.
     memset(set, 0, sizeof(*set));
     set->count = DefinitionSet::kMax - 3;
-    CHECK(definitions_add_built_in(set) == 2 && set->count == DefinitionSet::kMax - 1);
+    CHECK(definitions_add_built_in(set) == 3 && set->count == DefinitionSet::kMax);
     CHECK(set->defs[DefinitionSet::kMax - 3].channel == kGearLever);
-    CHECK(definitions_add_built_in(set) == 0 && set->count == DefinitionSet::kMax - 1);
+    CHECK(definitions_add_built_in(set) == 0 && set->count == DefinitionSet::kMax);
     delete set;
     // Acceleration in g.
     Units metric = {false, false};

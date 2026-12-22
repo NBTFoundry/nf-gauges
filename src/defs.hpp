@@ -42,6 +42,7 @@ struct Definition {
     uint8_t length;  // the record's bytes exactly (0: any long enough); another
                      // length is another layout (a built-in one's)
     float mul, div, add;
+    float low, high; // a value outside is none (both 0: any; a built-in one's)
 };
 
 struct DefinitionSet {
@@ -61,14 +62,17 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
 /* The values read without a definition file: the four wheel speeds from the
  * DSC (29, DBE4: front left, front right, rear left, rear right, signed,
  * 1/100 km/h; an F36's), and the gearbox's selector lever and shift program
- * (18, DA27 bytes 3-4 of 6 and 4423, 2 bytes; an 8HP's, read in turn). A
- * group is left out when the files give any of its values, so a file's own
- * wheel speeds replace all four. An ECU that refuses or does not answer is
+ * (18, DA27 bytes 3-4 of 6 and 4423, 2 bytes; an 8HP's, read in turn), and
+ * its oil temperature (18, DA12, 2 bytes, less 48 degrees Celsius; the same
+ * gearboxes', in turn). A group (the wheels, lever and program, the oil) is
+ * left out when the files give any of its values, so a file's own wheel
+ * speeds replace all four. An ECU that refuses or does not answer is
  * left out as for a file's, and an answer of another length (dme.cpp).
  * Returns how many it added (a group without room is left out). */
 int definitions_add_built_in(DefinitionSet *set);
 /* The value of `def` in a record (the bytes after the data identifier);
- * false when the record is too short, or not `length` long. */
+ * false when the record is too short or not `length` long, or the value is
+ * outside `low` to `high`. */
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value);
 
 } // namespace gauges

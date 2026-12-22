@@ -447,11 +447,12 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"dme: 29 dbe4 refused \(request out of range\): left out")
         app.wait(r"dme: 18 da27 refused \(request out of range\): left out")
         app.wait(r"dme: 18 4423 refused \(request out of range\): left out")
+        app.wait(r"dme: 18 da12 refused \(request out of range\): left out")
         app.wait(r"dme: 5 fast values in one read \(f300, 10 bytes\)")
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x29), 1)
-        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 2)
+        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 3)
         self.assertGreater(sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"), 10)
 
     def transmission(self, gw, mode):
@@ -484,33 +485,46 @@ class GatewayTest(unittest.TestCase):
         # An 8HP's selector lever (DA27) and shift program (4423), read in
         # turn: M in the M/S gate without a sport program, S with one, D with
         # the lever in its middle, whatever iDrive's drive mode (SPORT) says.
-        gw = self.gateway(gearbox=(6, 0))
+        gw = self.gateway(gearbox=(6, 0, 84))
         app, page = self.transmission(gw, mode=4)
         app.wait(r"dme: 18 da27 answers: 00 04 00 06 00 00")
         self.wait_text(page, "text\tGEAR: M3\n")
-        gw.gearbox = (6, 2)
+        gw.gearbox = (6, 2, 84)
         self.wait_text(page, "text\tGEAR: S3\n")
-        gw.gearbox = (0, 0)
+        gw.gearbox = (0, 0, 84)
         self.wait_text(page, "text\tGEAR: D3\n")
-        gw.gearbox = (5, 0)  # M+ tapped: still M
+        gw.gearbox = (5, 0, 84)  # M+ tapped: still M
         self.wait_text(page, "text\tGEAR: M3\n")
         self.assertEqual(app.stop(), 0)
         # In turn with the slow values: fewer reads than the DME's batch.
         gearbox = [uds for _, target, uds in gw.requests if target == 0x18]
-        self.assertEqual(set(gearbox), {b"\x22\xda\x27", b"\x22\x44\x23"})
+        self.assertEqual(set(gearbox), {b"\x22\xda\x27", b"\x22\x44\x23", b"\x22\xda\x12"})
         self.assertLess(len(gearbox), sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"))
 
+    def test_built_in_gearbox_oil(self):
+        # An 8HP's oil temperature (DA12, less 48), followed as it warms up; an
+        # owner's own line takes its place, the lever and program stay.
+        gw = self.gateway(gearbox=(0, 0, 84))
+        app, page = self.transmission(gw, mode=4)
+        app.wait(r"dme: 18 da12 answers: 00 84")
+        self.wait_text(page, "text\tGEARBOX OIL: 84 \u00b0C\n")
+        gw.gearbox = (0, 0, 101)
+        self.wait_text(page, "text\tGEARBOX OIL: 101 \u00b0C\n")
+        self.assertEqual(app.stop(), 0)
+
     def test_built_in_gearbox_of_another_layout_is_left_out(self):
-        # Another gearbox gives DA27 and 4423 other layouts: left out, the
+        # Another gearbox gives DA27, 4423 and DA12 other layouts: left out, the
         # gear from iDrive's drive mode as without a gearbox.
         gw = self.gateway(gearbox="other")
         app, page = self.transmission(gw, mode=4)
         app.wait(r"dme: 18 da27: length 2, not 6: left out")
         app.wait(r"dme: 18 4423: length 1, not 2: left out")
+        app.wait(r"dme: 18 da12: length 1, not 2: left out")
         self.wait_text(page, "text\tGEAR: S3\n")
+        self.assertNotIn("GEARBOX OIL", page.read_text())
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
-        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 2)
+        self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 3)
 
     def test_through_the_managers_diagnostics_when_granted(self):
         # The manager's side of NBT_DIAG_FD=10: requests to the ECUs of the

@@ -123,7 +123,7 @@ right = R
 slip = SCHLUPF {1}
 tyre = REIFEN {1}
 no_wheel_speeds = KEINE RADDREHZAHLEN
-transmission_note = Raddrehzahlen: vom DSC, wenn es antwortet. Verteilung, Getriebe: aus einer Definitionsdatei, siehe README.
+transmission_note = Raddrehzahlen, Getriebeöl: vom Auto, wenn es antwortet. Verteilung: aus einer Definitionsdatei, siehe README.
 
 # CONNECTION: where the values come from.
 info_source = QUELLE

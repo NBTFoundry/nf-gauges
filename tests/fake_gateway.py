@@ -12,10 +12,10 @@ request; `omit` PIDs it answers alone but leaves out of several-PID answers;
 answers, and a few more; `diesel01b` those another 520d's DDE lists (rail
 pressure from 0x6D, lambda from 0x8C), its NOx sensor not ready for the
 first `nox_cold` answers of 0x83. The DSC refuses DBE4 (the wheel speeds
-read without a definition file) unless `wheels`; the gearbox DA27 and 4423
-(its selector lever and shift program) unless `gearbox` (lever, program),
-an 8HP's codes, which a test may change while it runs, or "other": another
-gearbox's layouts (2 bytes, 1 byte).
+read without a definition file) unless `wheels`; the gearbox DA27, 4423 and
+DA12 (its selector lever, shift program and oil temperature) unless `gearbox`
+(lever, program, degrees Celsius), an 8HP's codes, which a test may change
+while it runs, or "other": another gearbox's layouts (2 bytes, 1 byte, 1 byte).
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -267,12 +267,16 @@ class FakeGateway:
                     return b"\x62\xda\x27\x00\x03"
                 if uds == b"\x22\x44\x23":
                     return b"\x62\x44\x23\x7a"
+                if uds == b"\x22\xda\x12":
+                    return b"\x62\xda\x12\x84"
             elif self.gearbox is not None:
-                lever, program = self.gearbox
+                lever, program, oil = self.gearbox
                 if uds == b"\x22\xda\x27":  # display D, the lever, P button off
                     return b"\x62\xda\x27" + struct.pack(">HHH", 4, lever, 0)
                 if uds == b"\x22\x44\x23":
                     return b"\x62\x44\x23" + struct.pack(">H", program)
+                if uds == b"\x22\xda\x12":
+                    return b"\x62\xda\x12" + struct.pack(">H", oil + 48)
             return bytes([0x7F, uds[0], 0x31])
         if target != DME:
             return None  # no such ECU in this car: nobody answers

@@ -123,7 +123,7 @@ right = 右
 slip = スリップ {1}
 tyre = タイヤ {1}
 no_wheel_speeds = 車輪速なし
-transmission_note = 車輪速は DSC から（応答時）。配分と変速機は定義ファイルから。README を参照。
+transmission_note = 車輪速とミッション油温は車両から（応答時）。配分は定義ファイル（README 参照）。
 
 # CONNECTION: where the values come from.
 info_source = ソース

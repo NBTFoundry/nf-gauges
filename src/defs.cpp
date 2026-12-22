@@ -265,23 +265,31 @@ struct BuiltIn {
     uint16_t did;
     uint8_t pos, size, length;
     bool is_signed, fast;
-    float div;
+    float div, add;
+    float low, high; // both 0: any value
 };
 
 // The DSC's wheel speeds, as an F36 gives them (issue 2).
 const BuiltIn kWheels[] = {
-    {kWheelFL, 0x29, 0xDBE4, 1, 2, 0, true, true, 100.0f},
-    {kWheelFR, 0x29, 0xDBE4, 3, 2, 0, true, true, 100.0f},
-    {kWheelRL, 0x29, 0xDBE4, 5, 2, 0, true, true, 100.0f},
-    {kWheelRR, 0x29, 0xDBE4, 7, 2, 0, true, true, 100.0f},
+    {kWheelFL, 0x29, 0xDBE4, 1, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
+    {kWheelFR, 0x29, 0xDBE4, 3, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
+    {kWheelRL, 0x29, 0xDBE4, 5, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
+    {kWheelRR, 0x29, 0xDBE4, 7, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
 };
 // An 8HP's selector lever (WAEHLHEBEL_ANZEIGE_STELLUNG: display, lever, P
 // button, 2 bytes each) and shift program (SCHALTSCHEMA_AGS), as an F36's
 // GKEB23TU gives them (issue 2); GKEHY23, GKEG3HY, GS100A and GSB231 the
 // same. Other gearboxes give these identifiers other layouts (lengths).
 const BuiltIn kGearbox[] = {
-    {kGearLever, 0x18, 0xDA27, 3, 2, 6, false, false, 1.0f},
-    {kShiftProgram, 0x18, 0x4423, 1, 2, 2, false, false, 1.0f},
+    {kGearLever, 0x18, 0xDA27, 3, 2, 6, false, false, 1.0f, 0.0f, 0.0f, 0.0f},
+    {kShiftProgram, 0x18, 0x4423, 1, 2, 2, false, false, 1.0f, 0.0f, 0.0f, 0.0f},
+};
+// Its oil temperature (GETRIEBEOELTEMPERATUR_WERT, misspelt
+// GETRIEBEOELTMEPERATUR_WERT in most), the same in all five: raw - 48 degrees
+// Celsius (issue 5; no answer from a car seen yet). The limits leave out the
+// ends of a byte (-48, 207): no reading.
+const BuiltIn kGearboxOil[] = {
+    {kGearboxTemp, 0x18, 0xDA12, 1, 2, 2, true, false, 1.0f, -48.0f, -47.0f, 200.0f},
 };
 
 int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
@@ -309,7 +317,9 @@ int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
         d.built_in = true;
         d.mul = 1.0f;
         d.div = group[k].div;
-        d.add = 0.0f;
+        d.add = group[k].add;
+        d.low = group[k].low;
+        d.high = group[k].high;
         set->defs[set->count++] = d;
     }
     return count;
@@ -319,7 +329,9 @@ int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
 
 int definitions_add_built_in(DefinitionSet *set) {
     const int wheels = add_group(set, kWheels, static_cast<int>(sizeof(kWheels) / sizeof(kWheels[0])));
-    return wheels + add_group(set, kGearbox, static_cast<int>(sizeof(kGearbox) / sizeof(kGearbox[0])));
+    const int gearbox = add_group(set, kGearbox, static_cast<int>(sizeof(kGearbox) / sizeof(kGearbox[0])));
+    return wheels + gearbox +
+           add_group(set, kGearboxOil, static_cast<int>(sizeof(kGearboxOil) / sizeof(kGearboxOil[0])));
 }
 
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value) {
@@ -343,7 +355,11 @@ bool definition_value(const Definition &def, const uint8_t *record, size_t size,
     } else {
         v = static_cast<double>(raw);
     }
-    *value = static_cast<float>(v * def.mul / def.div + def.add);
+    const float scaled = static_cast<float>(v * def.mul / def.div + def.add);
+    if ((def.low != 0.0f || def.high != 0.0f) && (scaled < def.low || scaled > def.high)) {
+        return false;
+    }
+    *value = scaled;
     return true;
 }
 

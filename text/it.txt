@@ -123,7 +123,7 @@ right = D
 slip = SLITT. {1}
 tyre = GOMMA {1}
 no_wheel_speeds = NESSUNA VELOCITÀ RUOTE
-transmission_note = Velocità ruote: dal DSC, se risponde. Ripartizione e cambio: da un file di definizioni, vedi il README.
+transmission_note = Velocità ruote, olio cambio: dall'auto, se risponde. Ripartizione: da un file di definizioni, vedi il README.
 
 # CONNECTION: where the values come from.
 info_source = FONTE
