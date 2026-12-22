@@ -455,8 +455,8 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 3)
         self.assertGreater(sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"), 10)
 
-    def transmission(self, gw, mode):
-        """Gauges on TRANSMISSION with iDrive's gear 3 and drive mode `mode`,
+    def transmission(self, gw, mode, first="4"):
+        """Gauges on TRANSMISSION (or page `first`) with iDrive's gear 3 and drive mode `mode`,
         its phone page's file."""
         cds = self.tmp / "cds"
         cds.mkdir()
@@ -464,7 +464,7 @@ class GatewayTest(unittest.TestCase):
             (cds / f"nbt-bridge1-cds-{name}").write_text(f"1 {value}\n")
         page = self.tmp / "phone"
         page.write_bytes(b"")
-        (self.data / "page").write_text("4\n")  # TRANSMISSION
+        (self.data / "page").write_text(first + "\n")  # 4: TRANSMISSION
         env = {"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
                "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
                "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
@@ -473,6 +473,10 @@ class GatewayTest(unittest.TestCase):
         app = App(env, page=page)
         self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
         return app, page
+
+    def choose(self, sequence, name):
+        (self.tmp / "events.new").write_text(f"{sequence}\tpage\t{name}\n")
+        os.rename(self.tmp / "events.new", self.tmp / "events")
 
     def wait_text(self, page, text, timeout=10.0):
         deadline = time.monotonic() + timeout
@@ -779,6 +783,41 @@ class GatewayTest(unittest.TestCase):
         self.assertNotIn(0x0B, later)
         self.assertNotIn(0x69, later)
         self.assertEqual(sum(1 for uds in asked if len(uds) > 2 and 0x7C in uds[1:]), 3)
+
+    def test_a_dde_s_own_boost_target_and_filter_values(self):
+        # A G31 525d's DDE 8 (its index): no commanded boost in 0x70, no filter
+        # temperatures or average distance in 0x7C and 0x8B. Its own
+        # identifiers give them, its third exhaust gas sensor the outlet.
+        dde = {0x42C8: struct.pack(">H", 19661),  # 1800 hPa absolute
+               0x44EF: struct.pack(">H", 13586),  # 375 C
+               0x44BF: struct.pack(">I", 212400), 0x44C7: struct.pack(">H", 431)}
+        gw = self.gateway(uds_obd=False, diesel01b=True, dde=dde, gearbox=(0, 0, 84))
+        app, page = self.transmission(gw, mode=4, first="3")
+        app.wait(r"dme: a DDE whose own boost target and filter values are known")
+        app.wait(r"dme: 12 42c8 answers: 4c cd")
+        self.wait_text(page, "text\tFILTER INLET: 375 \u00b0C\n")
+        self.wait_text(page, "text\tFILTER OUTLET: 316 \u00b0C\n")
+        self.wait_text(page, "text\tSINCE REGEN: 212 km\n")
+        self.wait_text(page, "text\tREGEN EVERY: 431 km\n")
+        self.choose(1, "Fuel & air")
+        self.wait_text(page, "text\tBOOST TARGET: 0.81 bar\n")  # less 99 kPa
+        # No charge air temperature: the gearbox's oil in its place.
+        self.choose(2, "Temperatures")
+        self.wait_text(page, "text\tGEARBOX OIL: 84 \u00b0C\n")
+        self.assertNotIn("CHARGE AIR", page.read_text())
+        time.sleep(0.5)
+        self.assertEqual(app.stop(), 0)
+        # The target every cycle, the others in turn.
+        asked = [uds for _, _, uds in gw.requests]
+        self.assertGreater(asked.count(b"\x22\x42\xc8"), 2 * asked.count(b"\x22\x44\xbf"))
+
+    def test_an_unknown_dme_is_not_asked_a_dde_s_values(self):
+        gw = self.gateway(uds_obd=False, diesel01b=True)
+        app = self.start(gw, discover=False)
+        app.wait(r"dme: standard values read every cycle")
+        self.assertEqual(app.stop(), 0)
+        asked = {uds for _, _, uds in gw.requests}
+        self.assertFalse(asked & {b"\x22\x42\xc8", b"\x22\x44\xef", b"\x22\x44\xbf", b"\x22\x44\xc7"})
 
     def test_obd_mode01_rail_lambda_and_a_nox_sensor_not_ready(self):
         # Another 520d's DDE (B47): rail pressure only from 0x6D, lambda only

@@ -927,6 +927,30 @@ void test_wheels() {
     CHECK(definitions_add_built_in(set) == 6 && set->count == 7 && set->defs[6].channel == kShiftProgram);
     const uint8_t zero_raw[] = {0x00};
     CHECK(definition_value(set->defs[0], zero_raw, 1, &g) && g == -40); // no limits
+    // A DDE known by its diagnostic index: its own boost target (absolute, less
+    // the outside air's), filter inlet, distance since and between
+    // regenerations; what a file gives left out.
+    const uint8_t g31[] = {0x0F, 0x1F, 0xE8}, f10[] = {0x0F, 0x17, 0xB8}, b58[] = {0x0F, 0x24, 0x28};
+    memset(set, 0, sizeof(*set));
+    CHECK(definitions_add_dde(set, b58, 3) == 0 && definitions_add_dde(set, g31, 2) == 0 && !set->count);
+    CHECK(dde_outlet_sensor(g31, 3) && !dde_outlet_sensor(f10, 3) && !dde_outlet_sensor(b58, 3));
+    CHECK(definitions_add_dde(set, f10, 3) == 4);
+    memset(set, 0, sizeof(*set));
+    const char own_target[] = "boost_target_abs,,,12,4AB0,1,u16,1,256,0,,\n";
+    CHECK(definitions_parse(set, "dde.csv", own_target, sizeof(own_target) - 1) == 1);
+    CHECK(definitions_add_dde(set, g31, 3) == 3 && set->count == 4 && set->defs[1].channel == kDpfInTemp);
+    memset(set, 0, sizeof(*set));
+    CHECK(definitions_add_dde(set, g31, 3) == 4);
+    const uint8_t target[] = {0x4C, 0xCD}, off[] = {0x00, 0x00}, inlet[] = {0x35, 0x12};
+    const uint8_t since[] = {0x00, 0x03, 0x3D, 0xB0}, between[] = {0x01, 0xAF};
+    CHECK(set->defs[0].minus_baro && set->defs[0].fast && set->defs[0].built_in && set->defs[0].ecu == 0x12);
+    CHECK(definition_value(set->defs[0], target, 2, &g) && fabsf(g - 180.0f) < 0.01f);
+    CHECK(!definition_value(set->defs[0], off, 2, &g));
+    CHECK(definition_value(set->defs[1], inlet, 2, &g) && fabsf(g - 375.0f) < 0.1f);
+    CHECK(!definition_value(set->defs[1], off, 2, &g)); // the scale's end: no sensor
+    CHECK(definition_value(set->defs[2], since, 4, &g) && fabsf(g - 212.4f) < 0.01f);
+    CHECK(definition_value(set->defs[3], between, 2, &g) && g == 431);
+    CHECK(!definition_value(set->defs[3], off, 2, &g)); // none yet
     // A file's shift program: the gearbox's two left out, the wheels and oil added.
     memset(set, 0, sizeof(*set));
     const char gearbox[] = "shift_program,,,18,4423,1,u16,1,1,0,,\n";
@@ -1272,6 +1296,14 @@ void test_phone_page() {
     // A diesel without a catalyst temperature: the exhaust gas in its place
     // on TEMPERATURES, not on MORE; with one, the exhaust on MORE.
     CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[5] == kCatalyst);
+    // Without a charge air temperature, the gearbox's oil in its place.
+    CHECK(temperatures_fourth(samples) == kChargeAir);
+    samples[kGearboxTemp].valid = true;
+    CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[3] == kGearboxTemp &&
+          out[4] == kAmbient);
+    samples[kChargeAir].valid = true;
+    CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[3] == kChargeAir);
+    samples[kGearboxTemp].valid = samples[kChargeAir].valid = false;
     samples[kExhaust].valid = samples[kEgr].valid = samples[kNox].valid = true;
     CHECK(temperatures_last(samples) == kExhaust);
     CHECK(page_channels(Ui::kTemperatures, false, samples, out, 16) == 6 && out[5] == kExhaust);

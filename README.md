@@ -87,7 +87,11 @@ session and leaves gaps when readings are missing.
   bitmaps list; of several giving one value, the best that answers. Diesels:
   rail pressure, lambda, injection timing, exhaust gas (TEMPERATURES, in place
   of the catalyst), EGR, NOx (once its sensor is warm) and the DPF when the
-  DME has them. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
+  DME has them. A DDE 7 or 8 (known by its diagnostic index) also gives its
+  own boost target (`42C8`), DPF inlet temperature (`44EF`), distance since
+  the last regeneration (`44BF`) and between them (`44C7`), and on a DDE 8 the
+  third exhaust sensor is the DPF's outlet. TEMPERATURES shows the gearbox's
+  oil in place of CHARGE AIR when no charge air temperature comes. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
   gives them) when it answers. From an 8HP gearbox (`18`, `DA27` the
   selector lever, `4423` the shift program, in turn): GEAR shows **M** in
   manual mode, **S** in sport, **D** in drive; without them, S or D from

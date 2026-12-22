@@ -70,6 +70,14 @@ int definitions_parse(DefinitionSet *set, const char *name, const char *text, si
  * left out as for a file's, and an answer of another length (dme.cpp).
  * Returns how many it added (a group without room is left out). */
 int definitions_add_built_in(DefinitionSet *set);
+/* The same for the engine's computer, by its diagnostic index (22 F150, 3
+ * bytes): a DDE 7 or 8 gives the boost target, the particulate filter's inlet
+ * temperature, the distance since its last regeneration and the average one
+ * between them; nothing for another. Each is left out when a file gives it. */
+int definitions_add_dde(DefinitionSet *set, const uint8_t *index, size_t size);
+/* Whether that DDE's third exhaust gas sensor (OBD 78) is the one after the
+ * particulate filter. */
+bool dde_outlet_sensor(const uint8_t *index, size_t size);
 /* The value of `def` in a record (the bytes after the data identifier);
  * false when the record is too short or not `length` long, or the value is
  * outside `low` to `high`. */

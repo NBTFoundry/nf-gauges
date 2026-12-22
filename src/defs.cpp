@@ -267,30 +267,71 @@ struct BuiltIn {
     bool is_signed, fast;
     float div, add;
     float low, high; // both 0: any value
+    bool minus_baro;
 };
 
 // The DSC's wheel speeds, as an F36 gives them (issue 2).
 const BuiltIn kWheels[] = {
-    {kWheelFL, 0x29, 0xDBE4, 1, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
-    {kWheelFR, 0x29, 0xDBE4, 3, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
-    {kWheelRL, 0x29, 0xDBE4, 5, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
-    {kWheelRR, 0x29, 0xDBE4, 7, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f},
+    {kWheelFL, 0x29, 0xDBE4, 1, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f, false},
+    {kWheelFR, 0x29, 0xDBE4, 3, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f, false},
+    {kWheelRL, 0x29, 0xDBE4, 5, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f, false},
+    {kWheelRR, 0x29, 0xDBE4, 7, 2, 0, true, true, 100.0f, 0.0f, 0.0f, 0.0f, false},
 };
 // An 8HP's selector lever (WAEHLHEBEL_ANZEIGE_STELLUNG: display, lever, P
 // button, 2 bytes each) and shift program (SCHALTSCHEMA_AGS), as an F36's
 // GKEB23TU gives them (issue 2); GKEHY23, GKEG3HY, GS100A and GSB231 the
 // same. Other gearboxes give these identifiers other layouts (lengths).
 const BuiltIn kGearbox[] = {
-    {kGearLever, 0x18, 0xDA27, 3, 2, 6, false, false, 1.0f, 0.0f, 0.0f, 0.0f},
-    {kShiftProgram, 0x18, 0x4423, 1, 2, 2, false, false, 1.0f, 0.0f, 0.0f, 0.0f},
+    {kGearLever, 0x18, 0xDA27, 3, 2, 6, false, false, 1.0f, 0.0f, 0.0f, 0.0f, false},
+    {kShiftProgram, 0x18, 0x4423, 1, 2, 2, false, false, 1.0f, 0.0f, 0.0f, 0.0f, false},
 };
 // Its oil temperature (GETRIEBEOELTEMPERATUR_WERT, misspelt
 // GETRIEBEOELTMEPERATUR_WERT in most), the same in all five: raw - 48 degrees
-// Celsius (issue 5; no answer from a car seen yet). The limits leave out the
-// ends of a byte (-48, 207): no reading.
+// Celsius (a G31 525d's gives it, issue 5). The limits leave out the ends of a
+// byte (-48, 207): no reading.
 const BuiltIn kGearboxOil[] = {
-    {kGearboxTemp, 0x18, 0xDA12, 1, 2, 2, true, false, 1.0f, -48.0f, -47.0f, 200.0f},
+    {kGearboxTemp, 0x18, 0xDA12, 1, 2, 2, true, false, 1.0f, -48.0f, -47.0f, 200.0f, false},
 };
+
+// What the DDEs below give beyond the standard values (issue 5), the same in
+// D70BX7A0, D72N47A0, D73N57A0, D73N57E0, D75BX7A0 and D83BX7C0: the boost
+// target (PCR_pDesVal, hPa absolute), the exhaust gas before the particulate
+// filter (Exh_tPFltUs), the distance since the last regeneration
+// (PFltRgn_lSnceRgn, m) and the average one between them (PFlt_lAvrgRgn, km).
+// The limits leave out what no running engine gives.
+const BuiltIn kDde[] = {
+    {kBoostTarget, 0x12, 0x42C8, 1, 2, 2, false, true, 109.225f, 0.0f, 30.0f, 500.0f, true},
+    {kDpfInTemp, 0x12, 0x44EF, 1, 2, 2, false, false, 31.9683f, -50.0f, -49.0f, 1200.0f, false},
+    {kDpfSince, 0x12, 0x44BF, 1, 4, 4, false, false, 1000.0f, 0.0f, 0.0f, 99999.0f, false},
+    {kDpfAvgDistance, 0x12, 0x44C7, 1, 2, 2, false, false, 1.0f, 0.0f, 1.0f, 9999.0f, false},
+};
+// Their diagnostic indexes (F150), and whether the third exhaust gas sensor is
+// the one before the SCR catalyst, after the filter (D83BX7C0: TOxiCatUs,
+// TPFltUs, UCatUsT, in the gas's order).
+struct DdeIndex {
+    uint32_t index;
+    bool outlet_sensor;
+};
+const DdeIndex kDdes[] = {
+    {0x0F10A0, false}, {0x0F1740, false}, {0x0F17B0, false}, {0x0F17B4, false}, {0x0F17B8, false},
+    {0x0F17BC, false}, {0x0F18A0, false}, {0x0F1920, false}, {0x0F1EF0, false}, {0x0F1F70, false},
+    {0x0F1F80, false}, {0x0F1F90, false}, {0x0F1FA0, false}, {0x0F1FE8, true},  {0x0F1FF0, true},
+    {0x0F1FF4, true},  {0x0F1FF8, true},  {0x0F2670, true},  {0x0F2674, true},  {0x0F2678, true},
+    {0x0F267C, true},
+};
+
+const DdeIndex *find_dde(const uint8_t *index, size_t size) {
+    if (size != 3) {
+        return NULL;
+    }
+    const uint32_t value = static_cast<uint32_t>(index[0]) << 16 | static_cast<uint32_t>(index[1]) << 8 | index[2];
+    for (size_t i = 0; i < sizeof(kDdes) / sizeof(kDdes[0]); ++i) {
+        if (kDdes[i].index == value) {
+            return &kDdes[i];
+        }
+    }
+    return NULL;
+}
 
 int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
     for (int i = 0; i < set->count; ++i) {
@@ -320,6 +361,7 @@ int add_group(DefinitionSet *set, const BuiltIn *group, int count) {
         d.add = group[k].add;
         d.low = group[k].low;
         d.high = group[k].high;
+        d.minus_baro = group[k].minus_baro;
         set->defs[set->count++] = d;
     }
     return count;
@@ -332,6 +374,21 @@ int definitions_add_built_in(DefinitionSet *set) {
     const int gearbox = add_group(set, kGearbox, static_cast<int>(sizeof(kGearbox) / sizeof(kGearbox[0])));
     return wheels + gearbox +
            add_group(set, kGearboxOil, static_cast<int>(sizeof(kGearboxOil) / sizeof(kGearboxOil[0])));
+}
+
+int definitions_add_dde(DefinitionSet *set, const uint8_t *index, size_t size) {
+    int added = 0;
+    if (find_dde(index, size)) {
+        for (size_t i = 0; i < sizeof(kDde) / sizeof(kDde[0]); ++i) {
+            added += add_group(set, &kDde[i], 1);
+        }
+    }
+    return added;
+}
+
+bool dde_outlet_sensor(const uint8_t *index, size_t size) {
+    const DdeIndex *dde = find_dde(index, size);
+    return dde && dde->outlet_sensor;
 }
 
 bool definition_value(const Definition &def, const uint8_t *record, size_t size, float *value) {
