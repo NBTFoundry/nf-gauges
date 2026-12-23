@@ -35,7 +35,7 @@ jobs:
 
   release:
     needs: pins
-    uses: NBTFoundry/manager/.github/workflows/app-release.yml@d0856663226717adf79935b24351ce8f200ebac1 # Manager 0.53.1, bridge 1.25
+    uses: NBTFoundry/manager/.github/workflows/app-release.yml@c5be18ae47f2bb312098a3f72aeb886e836af800 # Manager 0.54.0, bridge 1.26
     permissions:
       contents: write
       packages: read
