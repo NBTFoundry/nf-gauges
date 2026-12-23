@@ -84,3 +84,6 @@ jobs:
         run: make -C app -j"$(nproc)" module
       - if: matrix.cpu == 'x86'
         run: make -C app -j"$(nproc)" module QNX_CPU=x86 BUILD_DIR=build/x86
+      # legal/NOTICE.txt is current (it carries the toolchain's notices).
+      - if: matrix.cpu == 'arm'
+        run: make -C app notice-check

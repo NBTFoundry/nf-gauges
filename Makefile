@@ -240,10 +240,10 @@ package: $(PACKAGE_INPUT)
 
 # legal/NOTICE.txt: again when a dependency or the SDK changes.
 notice:
-	NBT_SDK_DIR=$(NBT_SDK_ROOT) $(PYTHON) tools/make_notice.py
+	NBT_SDK_DIR=$(NBT_SDK_ROOT) NBT_TOOLCHAIN=$(NBT_TOOLCHAIN) $(PYTHON) tools/make_notice.py
 
 notice-check:
-	NBT_SDK_DIR=$(NBT_SDK_ROOT) $(PYTHON) tools/make_notice.py --check
+	NBT_SDK_DIR=$(NBT_SDK_ROOT) NBT_TOOLCHAIN=$(NBT_TOOLCHAIN) $(PYTHON) tools/make_notice.py --check
 
 clean:
 	rm -rf $(BUILD_DIR)
