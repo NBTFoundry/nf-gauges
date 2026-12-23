@@ -227,7 +227,7 @@ int temperatures_fourth(const Sample *samples);
  * have no injection timing), the particulate filter's load, else the oil. */
 int engine_third(const Sample *samples, bool diesel);
 /* A channel's range on a gauge or a tile's bar: channel_info()'s, but on a
- * diesel lambda from 1 to 4 (a diesel runs lean: 1.5 to 4 and more). */
+ * diesel lambda from 1 to 10 (wide-range readings can exceed 7). */
 void channel_range(int channel, bool diesel, float *min, float *max);
 
 /* Whether a sample is current: valid and set less than `max_age_ms` ago, or

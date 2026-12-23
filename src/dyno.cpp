@@ -23,6 +23,13 @@ bool engine_now(const Sample &rpm, const Sample &torque, uint64_t now_ms, float 
     return true;
 }
 
+float history_depth(float torque_min, float power_min, float torque_top, float power_top) {
+    // Both tops include absolute peaks. Keep zero aligned and step in fifths
+    // so small changes in overrun do not move the axis on every sample.
+    const float depth = fmaxf(-torque_min / torque_top, -power_min / power_top);
+    return depth > 0 ? ceilf(depth * 5) / 5 : 0;
+}
+
 void TorqueHistory::record(const Sample &rpm, const Sample &torque, uint64_t now_ms) {
     float nm = 0, speed = 0;
     if (!engine_now(rpm, torque, now_ms, &nm, &speed) || !isfinite(nm) || !isfinite(speed) || speed <= 0 ||

@@ -697,9 +697,9 @@ void test_diesel_gauges() {
     CHECK_NEAR(lo, 0.7, 1e-6);
     CHECK_NEAR(hi, 1.3, 1e-6);
     channel_range(kLambda, true, &lo, &hi);
-    CHECK(lo == 1.0f && hi == 4.0f);
+    CHECK(lo == 1.0f && hi == 10.0f);
     channel_range(kLambdaTarget, true, &lo, &hi);
-    CHECK(lo == 1.0f && hi == 4.0f);
+    CHECK(lo == 1.0f && hi == 10.0f);
     channel_range(kBoost, true, &lo, &hi);
     CHECK(lo == channel_info(kBoost).min && hi == channel_info(kBoost).max);
 }
@@ -1188,6 +1188,11 @@ void test_dyno() {
 }
 
 void test_torque_history() {
+    // A little overrun should not reserve half the plot for a full minute.
+    CHECK_NEAR(history_depth(-12, -4, 400, 100), 0.2, 1e-6);
+    CHECK_NEAR(history_depth(-12, -32, 400, 100), 0.4, 1e-6);
+    CHECK_NEAR(history_depth(-330, -10, 400, 100), 1, 1e-6);
+    CHECK_NEAR(history_depth(0, 0, 400, 100), 0, 1e-6);
     TorqueHistory history = {};
     Sample rpm = {}, torque = {};
     rpm.valid = torque.valid = true;

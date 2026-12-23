@@ -61,7 +61,7 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/screens/engine.webp" alt="ENGINE page, animated"><br><b>ENGINE</b> (diesels without timing: soot load, else oil; lambda 1 to 4)</td>
+<td width="50%" align="center"><img src="docs/screens/engine.webp" alt="ENGINE page, animated"><br><b>ENGINE</b> (diesels without timing: soot load, else oil; lambda automatically scales to 1–10)</td>
 <td width="50%" align="center"><img src="docs/screens/fuel-air.webp" alt="FUEL &amp; AIR page, animated"><br><b>FUEL &amp; AIR</b></td>
 </tr>
 <tr>

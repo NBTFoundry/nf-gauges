@@ -144,7 +144,8 @@ struct TransmissionView {
     TorqueHistory history;
     uint64_t history_draw_bucket;
     float torque_top, power_top; // the axes' tops, display units
-    bool dyno_dirty, show_history, signed_scale;
+    float depth;
+    bool dyno_dirty, show_history;
     char now_buf[64], peak_buf[128];
     // The gear, the drive, the gearbox, the steering.
     lv_obj_t *gear, *mode, *drive_title, *split_bar, *front_label, *rear_label, *rwd, *front_value,
@@ -1460,17 +1461,17 @@ void dyno_reset() {
     t.dyno_dirty = true;
 }
 
-void torque_chart_scale(float ttop, float ptop, bool signed_scale) {
+void torque_chart_scale(float ttop, float ptop, float depth) {
     TransmissionView &t = g.tm;
-    if (ttop == t.torque_top && ptop == t.power_top && signed_scale == t.signed_scale) {
+    if (ttop == t.torque_top && ptop == t.power_top && depth == t.depth) {
         return;
     }
     t.torque_top = ttop;
     t.power_top = ptop;
-    t.signed_scale = signed_scale;
+    t.depth = depth;
     char text[64];
     for (int i = 0; i < 3; ++i) {
-        const float fraction = signed_scale ? static_cast<float>(i - 1) : static_cast<float>(i) / 2.0f;
+        const float fraction = static_cast<float>(i) * (1 + depth) / 2 - depth;
         snprintf(text, sizeof(text), "%.0f", static_cast<double>(ttop * fraction));
         lv_label_set_text(t.torque_labels[i], text);
         snprintf(text, sizeof(text), "%.0f", static_cast<double>(ptop * fraction));
@@ -1528,7 +1529,7 @@ void update_torque_history(const UiInput &in) {
     float xs[kHistorySlots], torque_y[kHistorySlots], power_y[kHistorySlots];
     bool joins[kHistorySlots];
     float torque_max = 0, power_max = 0;
-    bool signed_scale = false;
+    float torque_min = 0, power_min = 0;
     const TorquePoint *previous = NULL;
     for (uint64_t bucket = first; bucket <= last; ++bucket) {
         const TorquePoint *point = t.history.at(bucket);
@@ -1541,18 +1542,20 @@ void update_torque_history(const UiInput &in) {
         const float age = static_cast<float>(in.now_ms - point->at_ms) / kHistoryMs;
         xs[i] = static_cast<float>(t.plot_room) + (1 - age) * static_cast<float>(t.chart_w - 1);
         const float q = torque_shown(point->nm), p = power_shown(point->nm, point->rpm);
-        signed_scale |= q < 0;
+        torque_min = fminf(torque_min, q);
+        power_min = fminf(power_min, p);
         torque_max = fmaxf(torque_max, fabsf(q));
         power_max = fmaxf(power_max, fabsf(p));
         torque_y[i] = q;
         power_y[i] = p;
     }
-    torque_chart_scale(nice_top(torque_max, 100.0f, 200.0f), nice_top(power_max, 50.0f, 100.0f), signed_scale);
-    const float span = static_cast<float>(t.chart_h - 1);
-    const float scale = signed_scale ? 0.5f : 1.0f, top = static_cast<float>(t.plot_room) + span * scale;
+    const float ttop = nice_top(torque_max, 100.0f, 200.0f), ptop = nice_top(power_max, 50.0f, 100.0f);
+    torque_chart_scale(ttop, ptop, history_depth(torque_min, power_min, ttop, ptop));
+    const float span = static_cast<float>(t.chart_h - 1) / (1 + t.depth);
+    const float top = static_cast<float>(t.plot_room) + span;
     for (int i = 0; i < count; ++i) {
-        torque_y[i] = top - span * scale * torque_y[i] / t.torque_top;
-        power_y[i] = top - span * scale * power_y[i] / t.power_top;
+        torque_y[i] = top - span * torque_y[i] / t.torque_top;
+        power_y[i] = top - span * power_y[i] / t.power_top;
     }
     draw_torque_curves(xs, torque_y, power_y, NULL, joins, count);
 }
@@ -1567,7 +1570,7 @@ void update_dyno(const UiInput &in) {
         const DynoPeaks peaks = t.dyno.peaks(g.units.imperial);
         const float tmax = torque_shown(peaks.torque), pmax = peaks.power;
         const float ttop = nice_top(tmax, 100.0f, 200.0f), ptop = nice_top(pmax, 50.0f, 100.0f);
-        torque_chart_scale(ttop, ptop, false);
+        torque_chart_scale(ttop, ptop, 0);
         // The points, in the image's pixels: every 200 rpm, each with what its
         // two neighbours saw (1:2:1).
         float xs[kDynoShown], torque_y[kDynoShown], power_y[kDynoShown];

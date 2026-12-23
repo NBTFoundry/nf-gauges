@@ -291,7 +291,7 @@ void channel_range(int channel, bool diesel, float *min, float *max) {
     *max = info.max;
     if (diesel && (channel == kLambda || channel == kLambdaTarget)) {
         *min = 1.0f;
-        *max = 4.0f;
+        *max = 10.0f;
     }
 }
 

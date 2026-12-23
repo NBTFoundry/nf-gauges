@@ -33,6 +33,9 @@ bool engine_now(const Sample &rpm, const Sample &torque, uint64_t now_ms, float 
 enum { kHistoryMs = 60000, kHistoryStepMs = 250, kHistorySlots = kHistoryMs / kHistoryStepMs + 1 };
 const uint64_t kHistoryGapMs = 1000; // allow jitter on 2 Hz diagnostic links
 
+// Shared depth below zero as a fraction of each axis maximum.
+float history_depth(float torque_min, float power_min, float torque_top, float power_top);
+
 struct TorquePoint {
     uint64_t at_ms;
     float nm, rpm;
