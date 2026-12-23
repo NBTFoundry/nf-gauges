@@ -51,7 +51,9 @@ const TorquePoint *TorqueHistory::at(uint64_t bucket) const {
 void Dyno::reset() {
     for (int i = 0; i < kDynoBins; ++i) {
         torque_max_[i] = -1.0f;
+        measured_[i] = -1.0f;
     }
+    best_torque_ = best_torque_rpm_ = best_power_nm_ = best_power_rpm_ = 0;
     last_rpm_ = last_torque_ = 0;
     last_ms_ = 0;
     has_last_ = false;
@@ -59,7 +61,8 @@ void Dyno::reset() {
 
 bool Dyno::record(const Sample &rpm, const Sample &torque, uint64_t now_ms) {
     float q1 = 0, r1 = 0;
-    if (!engine_now(rpm, torque, now_ms, &q1, &r1) || q1 <= 0) {
+    if (!engine_now(rpm, torque, now_ms, &q1, &r1) || !isfinite(q1) || q1 <= 0 || !isfinite(r1) ||
+        r1 <= 0 || r1 > 65535) {
         has_last_ = false;
         return false;
     }
@@ -75,43 +78,57 @@ bool Dyno::record(const Sample &rpm, const Sample &torque, uint64_t now_ms) {
     last_torque_ = q1;
     last_ms_ = torque.at_ms;
     has_last_ = true;
+    // A slow poll or steady engine may never cross an exact hundred.
+    bool rose = false;
+    if (r1 >= kDynoFrom && r1 <= bin_rpm(kDynoBins - 1)) {
+        rose = update_peaks(q1, r1);
+        const int nearest = static_cast<int>((r1 - kDynoFrom) / kDynoStep + 0.5f);
+        if (r1 == static_cast<float>(bin_rpm(nearest)) && q1 > torque_max_[nearest]) {
+            torque_max_[nearest] = q1;
+            rose = true;
+        } else if (q1 > measured_[nearest] && torque_max_[nearest] < 0) {
+            measured_[nearest] = q1;
+            rose = true;
+        }
+    }
     if (!joined || r0 == r1) {
-        return false;
+        return rose;
     }
     // The torque at each hundred rpm between the two readings.
     const float lo = r0 < r1 ? r0 : r1, hi = r0 < r1 ? r1 : r0;
     int bin = static_cast<int>(ceilf((lo - kDynoFrom) / kDynoStep));
     const int last = static_cast<int>(floorf((hi - kDynoFrom) / kDynoStep));
-    bool rose = false;
     for (bin = bin < 0 ? 0 : bin; bin <= last && bin < kDynoBins; ++bin) {
         const float at = static_cast<float>(bin_rpm(bin));
         const float value = q0 + (q1 - q0) * (at - r0) / (r1 - r0);
         if (value > torque_max_[bin]) {
             torque_max_[bin] = value;
+            update_peaks(value, at);
             rose = true;
         }
     }
     return rose;
 }
 
-DynoPeaks Dyno::peaks(bool imperial) const {
-    DynoPeaks p = {0, 0, 0, 0};
-    for (int i = 0; i < kDynoBins; ++i) {
-        if (torque_max_[i] < 0) {
-            continue;
-        }
-        const float rpm = static_cast<float>(bin_rpm(i));
-        const float power = engine_power(torque_max_[i], rpm, imperial);
-        if (torque_max_[i] > p.torque) {
-            p.torque = torque_max_[i];
-            p.torque_rpm = bin_rpm(i);
-        }
-        if (power > p.power) {
-            p.power = power;
-            p.power_rpm = bin_rpm(i);
-        }
+// Keep peaks even when an exact crossing replaces a nearby measurement.
+bool Dyno::update_peaks(float nm, float rpm) {
+    bool changed = false;
+    if (nm > best_torque_) {
+        best_torque_ = nm;
+        best_torque_rpm_ = rpm;
+        changed = true;
     }
-    return p;
+    if (nm * rpm > best_power_nm_ * best_power_rpm_) {
+        best_power_nm_ = nm;
+        best_power_rpm_ = rpm;
+        changed = true;
+    }
+    return changed;
+}
+
+DynoPeaks Dyno::peaks(bool imperial) const {
+    return {best_torque_, engine_power(best_power_nm_, best_power_rpm_, imperial),
+            static_cast<int>(best_torque_rpm_ + 0.5f), static_cast<int>(best_power_rpm_ + 0.5f)};
 }
 
 } // namespace gauges

@@ -80,7 +80,9 @@ Manager 0.4.0 or newer; the driver sees "phone screen" before the install.
 
 On **TRANSMISSION**, tilt the controller down for the last 60 seconds of
 torque and power, or up for the RPM graph. Turning the knob still changes
-pages. The time graph uses paired torque and RPM samples from the current
+pages. Gauges remembers the last page and graph mode across restarts.
+The RPM graph shows readings in 100 RPM steps, including steady speeds.
+The time graph uses paired torque and RPM samples from the current
 session and leaves gaps when readings are missing.
 
 ## Data

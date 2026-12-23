@@ -184,6 +184,29 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(gw.close)
         return gw
 
+    def test_graph_mode_survives_restart(self):
+        (self.data / "page").write_text("4\n")
+        graph = self.data / "graph"
+        for initial, key, saved in [("RPM", 1 << 9, "1"), ("60s", 1 << 8, "0")]:
+            sender, reader = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+            self.addCleanup(sender.close)
+            self.addCleanup(reader.close)
+            app = App({"NBT_LAUNCH": "user", "NBT_SETTING_SOURCE": "demo", "DISPLAY": self.display,
+                       "LIBGL_ALWAYS_SOFTWARE": "1", "NBT_DATA_DIR": str(self.data),
+                       "NBT_BRIDGE_CAPS": "show,controller", "NBT_CONTROLLER_FD": str(reader.fileno())},
+                      pass_fds=(reader.fileno(),))
+            self.addCleanup(lambda app=app: app.proc.poll() is None and app.proc.kill())
+            app.wait(f"page 4, graph {initial}")
+            app.wait("screens ready")
+            for sequence, keys in enumerate((0, key, 0), 1):
+                sender.send(struct.pack("<BBBBIII", 67, 1, 1, 0, sequence, keys, 0))
+                time.sleep(0.08)
+            deadline = time.monotonic() + 5
+            while (not graph.exists() or graph.read_text().strip() != saved) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(graph.read_text().strip(), saved)
+            self.assertEqual(app.stop(), 0)
+
     def test_touch_drag_and_tap_turn_one_page(self):
         sender, reader = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.addCleanup(sender.close)

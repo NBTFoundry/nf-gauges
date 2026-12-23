@@ -1165,14 +1165,14 @@ void test_dyno() {
     r.at_ms = q.at_ms = 10000;
     r.value = 3000;
     q.value = 600;
-    CHECK(!dyno.record(r, q, 10000));
+    CHECK(dyno.record(r, q, 10000));
     r.at_ms = q.at_ms = 10040;
     r.value = 3200;
     CHECK(dyno.record(r, q, 10040)); // 3000-3200 at 600 Nm
     r.at_ms = q.at_ms = 10080;
     r.value = 6000;
     q.value = 300;
-    CHECK(!dyno.record(r, q, 10080)); // halved: not joined
+    CHECK(dyno.record(r, q, 10080)); // halved: not joined
     r.at_ms = q.at_ms = 10120;
     r.value = 6100;
     CHECK(dyno.record(r, q, 10120)); // 6000-6100 at 300 Nm
@@ -1185,6 +1185,24 @@ void test_dyno() {
     CHECK(!dyno.record(r, q, 10140));
     dyno.reset();
     CHECK(dyno.peaks(false).torque_rpm == 0 && dyno.torque(0) < 0);
+    // Sparse samples, including an odd hundred, and a steady engine.
+    r.at_ms = q.at_ms = 12000;
+    r.value = 1403;
+    CHECK(dyno.record(r, q, 12000));
+    r.at_ms = q.at_ms = 13000;
+    r.value = 1470;
+    CHECK(dyno.record(r, q, 13000));
+    CHECK(dyno.torque(4) == 300 && dyno.torque(5) == 300 && dyno.torque(6) < 0);
+    r.at_ms = q.at_ms = 13100;
+    q.value = 310;
+    CHECK(dyno.record(r, q, 13100) && dyno.torque(5) == 310);
+    CHECK_NEAR(dyno.peaks(false).power, engine_power(310, 1470, false), 0.01f);
+    CHECK(dyno.peaks(false).power_rpm == 1470);
+    r.at_ms = q.at_ms = 15000;
+    r.value = 1500;
+    q.value = 200;
+    CHECK(dyno.record(r, q, 15000) && dyno.torque(5) == 200);
+    CHECK(dyno.peaks(false).torque == 310 && dyno.peaks(false).power_rpm == 1470);
 }
 
 void test_torque_history() {

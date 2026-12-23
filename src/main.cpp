@@ -98,35 +98,40 @@ void load_definitions(const char *files_dir, gauges::DefinitionSet *set) {
     }
 }
 
-// The page shown last, kept in the data folder.
-int load_page(const char *data_dir) {
+// Keep the original single-number page file readable across upgrades.
+int load_choice(const char *data_dir, const char *name, int count) {
     char path[600];
     if (!data_dir || !*data_dir ||
-        snprintf(path, sizeof(path), "%s/page", data_dir) >= static_cast<int>(sizeof(path))) {
+        snprintf(path, sizeof(path), "%s/%s", data_dir, name) >= static_cast<int>(sizeof(path))) {
         return 0;
     }
     FILE *f = fopen(path, "r");
-    int page = 0;
-    if (f) {
-        if (fscanf(f, "%d", &page) != 1) {
-            page = 0;
-        }
-        fclose(f);
+    if (!f) {
+        return 0;
     }
-    return page >= 0 && page < gauges::Ui::kPageCount ? page : 0;
+    int value = 0;
+    char extra;
+    const bool valid = fscanf(f, "%4d %c", &value, &extra) == 1;
+    fclose(f);
+    return valid && value >= 0 && value < count ? value : 0;
 }
 
-void save_page(const char *data_dir, int page) {
-    char path[600];
+void save_choice(const char *data_dir, const char *name, int value) {
+    char path[600], temp[608];
     if (!data_dir || !*data_dir ||
-        snprintf(path, sizeof(path), "%s/page", data_dir) >= static_cast<int>(sizeof(path))) {
+        snprintf(path, sizeof(path), "%s/%s", data_dir, name) >= static_cast<int>(sizeof(path))) {
         return;
     }
-    FILE *f = fopen(path, "w");
+    snprintf(temp, sizeof(temp), "%s.tmp", path);
+    FILE *f = fopen(temp, "w");
     if (f) {
-        fprintf(f, "%d\n", page);
-        fclose(f);
+        const bool wrote = fprintf(f, "%d\n", value) > 0;
+        if (fclose(f) == 0 && wrote && rename(temp, path) == 0) {
+            return;
+        }
+        unlink(temp);
     }
+    nbt::app::log_info("could not save %s", name);
 }
 
 struct Input {
@@ -230,12 +235,16 @@ int main(int argc, char **argv) {
     gauges::Ui ui;
     ui.configure(config.units, config.boost_max);
     ui.set_drivetrain(config.drivetrain);
-    ui.show_page(load_page(lifecycle.data_dir()));
+    const char *data_dir = lifecycle.data_dir();
+    ui.show_page(load_choice(data_dir, "page", gauges::Ui::kPageCount));
+    int graph = load_choice(data_dir, "graph", 2);
     bool rebound = false;
     if (!own.bind(window.frame(), false, &rebound) || !ui.init(own.screen(), window.width(), window.height())) {
         nbt::app::log_info("the screens could not be built (%dx%d)", window.width(), window.height());
         return 1;
     }
+    ui.show_torque_history(graph != 0);
+    nbt::app::log_info("page %d, graph %s", ui.page(), graph ? "60s" : "RPM");
     // The health check logs the first frame's digest: the desktop's and the
     // car's must be equal (make vm-test).
     nbt::app::log_stage("first frame");
@@ -289,16 +298,18 @@ int main(int argc, char **argv) {
         const gauges::PhonePage::Action tapped = phone.next(ui.diesel(), &phone_page);
         if (tapped == gauges::PhonePage::kShowPage && phone_page != ui.page()) {
             ui.show_page(phone_page);
-            save_page(lifecycle.data_dir(), ui.page());
+            save_choice(data_dir, "page", ui.page());
         } else if (tapped == gauges::PhonePage::kResetPeaks) {
             in.reset = true;
         }
         if (in.turn) {
             ui.turn(in.turn);
-            save_page(lifecycle.data_dir(), ui.page());
+            save_choice(data_dir, "page", ui.page());
         }
-        if (in.graph >= 0) {
-            ui.show_torque_history(in.graph != 0);
+        if (in.graph >= 0 && in.graph != graph) {
+            graph = in.graph;
+            ui.show_torque_history(graph != 0);
+            save_choice(data_dir, "graph", graph);
         }
         const uint64_t now = nbt::app::monotonic_ms();
         if (in.reset) {

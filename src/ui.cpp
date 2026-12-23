@@ -105,11 +105,6 @@ struct WheelView {
     char speed_text[16], unit_text[12], slip_text[48], pressure_text[48];
 };
 
-// Torque and power against engine speed: 1000 to 7500 rpm (dyno.hpp).
-// Recorded every 100 rpm; drawn every 200, each point with its neighbours: a line of
-// longer strokes, as a dyno sheet smooths its own.
-enum { kDynoShown = (kDynoBins + 1) / 2 };
-
 struct TransmissionView {
     CarGeometry geo;
     lv_draw_buf_t *car_buf;
@@ -1011,7 +1006,7 @@ void build_dyno(lv_obj_t *page, int x, int w) {
     const int margin = g.width * 3 / 100;
     t.chart_x = x + margin;
     t.chart_y = ly + g.height * 7 / 100;
-    t.chart_w = (w - 2 * margin) / (kDynoShown - 1) * (kDynoShown - 1) + 1; // whole pixels between points
+    t.chart_w = (w - 2 * margin) / (kDynoBins - 1) * (kDynoBins - 1) + 1; // whole pixels between points
     t.chart_h = content - t.chart_y - g.height * 21 / 100;
     t.chart = lv_chart_create(page);
     lv_obj_remove_style_all(t.chart);
@@ -1571,28 +1566,27 @@ void update_dyno(const UiInput &in) {
         const float tmax = torque_shown(peaks.torque), pmax = peaks.power;
         const float ttop = nice_top(tmax, 100.0f, 200.0f), ptop = nice_top(pmax, 50.0f, 100.0f);
         torque_chart_scale(ttop, ptop, 0);
-        // The points, in the image's pixels: every 200 rpm, each with what its
+        // The points, in the image's pixels: every 100 rpm, each with what its
         // two neighbours saw (1:2:1).
-        float xs[kDynoShown], torque_y[kDynoShown], power_y[kDynoShown];
-        bool have[kDynoShown];
+        float xs[kDynoBins], torque_y[kDynoBins], power_y[kDynoBins];
+        bool have[kDynoBins];
         const float span = static_cast<float>(t.chart_h - 1), room = static_cast<float>(t.plot_room);
-        for (int k = 0; k < kDynoShown; ++k) {
-            const int i = 2 * k;
+        for (int i = 0; i < kDynoBins; ++i) {
             const float rpm = static_cast<float>(Dyno::bin_rpm(i));
-            have[k] = t.dyno.torque(i) >= 0;
+            have[i] = t.dyno.torque(i) >= 0;
             float sum = 2 * t.dyno.torque(i), weight = 2;
-            for (int j = i - 1; have[k] && j <= i + 1; j += 2) {
+            for (int j = i - 1; have[i] && j <= i + 1; j += 2) {
                 if (t.dyno.torque(j) >= 0) {
                     sum += t.dyno.torque(j);
                     weight += 1;
                 }
             }
             const float nm = sum / weight;
-            xs[k] = room + static_cast<float>(k * (t.chart_w - 1)) / static_cast<float>(kDynoShown - 1);
-            torque_y[k] = room + span * (1 - clampf(torque_shown(nm) / ttop, 0, 1));
-            power_y[k] = room + span * (1 - clampf(power_shown(nm, rpm) / ptop, 0, 1));
+            xs[i] = room + static_cast<float>(i * (t.chart_w - 1)) / static_cast<float>(kDynoBins - 1);
+            torque_y[i] = room + span * (1 - clampf(torque_shown(nm) / ttop, 0, 1));
+            power_y[i] = room + span * (1 - clampf(power_shown(nm, rpm) / ptop, 0, 1));
         }
-        draw_torque_curves(xs, torque_y, power_y, have, NULL, kDynoShown);
+        draw_torque_curves(xs, torque_y, power_y, have, NULL, kDynoBins);
         if (peaks.torque_rpm) {
             char value[24], rpm[16], torque_at[48], power_at[48];
             snprintf(value, sizeof(value), "%.0f %s", static_cast<double>(tmax), unit_text(kTorque, g.units));
