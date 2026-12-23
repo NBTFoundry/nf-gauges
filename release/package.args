@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: MPL-2.0
 # The package description for tools/package.py (NBTFoundry/manager): one argument
 # per line. `make package` and the release workflow both use it; they add the
-# version, sequence, key, output and executable. Bridge 1.25: an ordinary QNX
-# program built with the NBT toolchain (no runner); it draws on the manager's
-# surface (show) and turns pages with the controller. Optional: iDrive's car
+# version, sequence, key, output and executable. Bridge 1.26: a module for the
+# manager's nbt-runner (runner), which passes it the diagnostics and the HUD;
+# it draws on the manager's surface (show) and turns pages with the
+# controller. Optional: iDrive's car
 # data (the names src/sources.cpp reads, in that order), definition files
 # (`files`: CSV, README "Definition files"), live settings, a status line and
 # the manager's diagnostics, read-only: DME, second DME, gearbox, transfer case
-# and DSC (`diag`; without it, its own tester connection to the gateway), and a
-# page in the phone app (`companion`: src/phone_page.cpp).
+# and DSC (`diag`), and a page in the phone app (`companion`: src/phone_page.cpp).
 --app
 gauges
 --compat
 nbt_6.5_armv7
 --bridge
-1.25
+1.26
 --bridge-uses
-show,controller
+show,controller,runner
 --bridge-optional
 status,live-settings,car-data,files,diag,touch,companion,hud
 --bridge-diag

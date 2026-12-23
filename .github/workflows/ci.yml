@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # The host build and tests (fake gateway, Xvfb), the same under ASan/UBSan,
 # against the NBTFoundry/sdk commit in release/sdk.ref; and the head unit's
-# build with the NBT toolchain that SDK pins (no QNX SDP), for NBT Evo (arm)
-# and the original NBT (x86, same sources). The QNX 6.5 VM runs locally
+# module, built with the NBT toolchain that SDK pins, for NBT EVO and EntryNav2
+# (arm) and the NBT (x86, same sources). The SDK's VM runs locally
 # (make vm-test).
 name: ci
 
@@ -54,7 +54,7 @@ jobs:
       - if: matrix.kind == 'asan'
         run: make -C app -j"$(nproc)" test-asan
 
-  qnx:
+  head-unit:
     strategy:
       fail-fast: false
       matrix:
@@ -81,6 +81,6 @@ jobs:
           persist-credentials: false
       - run: make -C sdk toolchain
       - if: matrix.cpu == 'arm'
-        run: make -C app -j"$(nproc)" qnx qnx-check
+        run: make -C app -j"$(nproc)" module
       - if: matrix.cpu == 'x86'
-        run: make -C app -j"$(nproc)" qnx qnx-check QNX_CPU=x86 BUILD_DIR=build/x86
+        run: make -C app -j"$(nproc)" module QNX_CPU=x86 BUILD_DIR=build/x86

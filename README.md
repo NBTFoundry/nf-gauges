@@ -105,10 +105,8 @@ session and leaves gaps when readings are missing.
   manual mode, **S** in sport, **D** in drive; without them, S or D from
   iDrive's drive mode. Its oil temperature too (`DA12`): GEARBOX OIL. Anything
   else from definition files. Through NBT
-  Manager's diagnostics (bridge 1.8) for the ECUs the package declares (12,
-  13, 18, 19, 29); on its own tester connection when they are not offered,
-  to the gateway in `/var/opt/hmi/data/ID5/gateway-ip.txt` when other
-  diagnostic tools on the head unit are set to one. Without a gateway, NBT
+  Manager's diagnostics (bridge 1.26) for the ECUs the package declares (12,
+  13, 18, 19, 29). Without a gateway, NBT
   Manager goes through the head unit's MOST tunnel (NBT Manager 0.7.0): an
   ECU it does not reach is left out, the DME's values go on. The CONNECTION
   page and the phone page say which of the two answered.
@@ -186,8 +184,8 @@ in each ECU's SGBD (`SG_FUNKTIONEN`), decoded by
 
 ```sh
 make -j"$(nproc)" host && make test   # the SDK (with LVGL) is ../sdk
-make qnx qnx-check vm-test            # head unit build, QNX 6.5 checks
-make qnx qnx-check vm-test package QNX_CPU=x86 BUILD_DIR=build/x86   # the NBT (NASM)
+make module vm-test                   # head unit build, run in the SDK's VM
+make module vm-test package QNX_CPU=x86 BUILD_DIR=build/x86   # the NBT
 make text                             # after editing text/*.txt
 make anims                            # docs/screens/*.webp (NBT_THEME, NBT_LANGUAGE)
 ```

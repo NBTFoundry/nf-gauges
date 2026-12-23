@@ -6,12 +6,13 @@
 #   check-static-init no static constructors in our objects
 #   shots             every page as a PNG (build/shots), with the simulated drive
 #   anims             every page as a looping animated WebP (docs/screens), ffmpeg
-#   qnx               build/nbt-gauges-qnx for the head unit (NBT toolchain, no QNX SDP)
-#   qnx-check         its imports exist on the car (QNX 6.5.0 SP1)
-#   vm-test           its health check in the QNX 6.5 SP1 VM (the screens, one frame)
+#   module            build/nbt-gauges.so for the head unit (NBT toolchain), loaded
+#                     into NBT Manager's nbt-runner: one file for NBT EVO and EntryNav2
+#   vm-test           its health check (the screens, one frame) and a user launch in
+#                     the SDK's VM
 #   package           the signed package (APP_KEY, APP_VERSION, APP_SEQ)
-# QNX_CPU=x86 BUILD_DIR=build/x86 builds qnx, qnx-check, vm-test and package for
-# the original NBT (its x86 VM; gauges-<version>-x86.nbt, platform qnx6.5-x86).
+# QNX_CPU=x86 BUILD_DIR=build/x86 builds module, vm-test and package for the NBT
+# (its x86 VM; gauges-<version>-x86.nbt, platform qnx6.5-x86).
 #   text              src/text.* and src/fonts from text/ (the SDK's ui_text.py,
 #                     make_ui_fonts.py; NOTO_CJK); `make test` checks both
 #   notice            legal/NOTICE.txt (`make test` checks it)
@@ -57,18 +58,18 @@ ASAN_COMPILE = $(HOST_COMPILE) $(ASAN_FLAGS)
 # The fonts and the version are data: one build serves the desktop and the
 # sanitizer.
 HOST_C_COMPILE = $(CC) -std=gnu99 -O2 -w $(NBT_SDK_INC) $(NBT_SDK_UI_INC) $(CFLAGS)
-QNX_COMPILE = $(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(APP_INC) $(APP_CXXFLAGS)
-QNX_C_COMPILE = $(NBT_QNX_CC) $(NBT_QNX_CFLAGS) -std=gnu99 -O2 -w $(NBT_SDK_INC) $(NBT_SDK_UI_INC)
+MOD_COMPILE = $(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) $(APP_INC) $(APP_CXXFLAGS)
+MOD_C_COMPILE = $(NBT_MOD_CC) $(NBT_MOD_CFLAGS) -std=gnu99 -O2 -w $(NBT_SDK_INC) $(NBT_SDK_UI_INC)
 
 HOST_APP := $(BUILD_DIR)/nbt-gauges-host
 ASAN_APP := $(BUILD_DIR)/nbt-gauges-asan
 UNIT_TEST := $(BUILD_DIR)/gauges-test
 ASAN_TEST := $(BUILD_DIR)/gauges-test-asan
 SHOT := $(BUILD_DIR)/gauges-shot
-QNX_APP := $(BUILD_DIR)/nbt-gauges-qnx
+MOD_APP := $(BUILD_DIR)/nbt-gauges.so
 HOST_LDLIBS = $(NBT_SDK_HOST_LDLIBS) -lm -lpthread
 
-.PHONY: all host test test-asan check-static-init shots anims format qnx qnx-check vm-test package \
+.PHONY: all host test test-asan check-static-init shots anims format module vm-test package \
 	package-check text notice notice-check clean
 
 all: host test
@@ -104,25 +105,25 @@ $(OBJ_DIR)/asan/%.o: %.cpp $(call stamp,asan)
 	@mkdir -p $(dir $@)
 	$(ASAN_COMPILE) -MMD -MP -c $< -o $@
 
-$(OBJ_DIR)/qnx/%.o: %.cpp $(call stamp,qnx)
-	@mkdir -p $(dir $@)
-	$(QNX_COMPILE) -MMD -MP -c $< -o $@
-
 $(OBJ_DIR)/host/%.o: %.c $(call stamp,host-c)
 	@mkdir -p $(dir $@)
 	@$(HOST_C_COMPILE) -MMD -MP -c $< -o $@
 
-$(OBJ_DIR)/qnx/%.o: %.c $(call stamp,qnx-c)
+$(OBJ_DIR)/mod/%.o: %.cpp $(call stamp,mod) | nbt-sdk-mod
 	@mkdir -p $(dir $@)
-	@$(QNX_C_COMPILE) -MMD -MP -c $< -o $@
+	$(MOD_COMPILE) -MMD -MP -c $< -o $@
+
+$(OBJ_DIR)/mod/%.o: %.c $(call stamp,mod-c) | nbt-sdk-mod
+	@mkdir -p $(dir $@)
+	@$(MOD_C_COMPILE) -MMD -MP -c $< -o $@
+
+$(OBJ_DIR)/mod/gen/%.o: $(GEN_DIR)/%.c $(call stamp,mod-c) | nbt-sdk-mod
+	@mkdir -p $(dir $@)
+	$(MOD_C_COMPILE) -c $< -o $@
 
 $(OBJ_DIR)/host/gen/%.o: $(GEN_DIR)/%.c $(call stamp,host-c)
 	@mkdir -p $(dir $@)
 	$(HOST_C_COMPILE) -c $< -o $@
-
-$(OBJ_DIR)/qnx/gen/%.o: $(GEN_DIR)/%.c $(call stamp,qnx-c)
-	@mkdir -p $(dir $@)
-	$(QNX_C_COMPILE) -c $< -o $@
 
 # --- Host (Linux, X11) ---
 $(HOST_APP): $(call objs,host,$(APP_SRC)) $(call font_objs,host) $(NBT_SDK_UI_HOST_LIBS)
@@ -193,46 +194,37 @@ format:
 	clang-format -i $(filter-out src/text.cpp,$(wildcard src/*.cpp)) $(filter-out src/text.hpp,$(wildcard src/*.hpp)) \
 		tests/*.cpp
 
-# --- The head unit: an ordinary QNX 6.5 program built with the NBT
-# toolchain's QNX target (no QNX SDP; "make -C ../sdk toolchain" once). ---
-$(QNX_APP)-unstripped: $(call objs,qnx,$(APP_SRC)) $(call font_objs,qnx) $(NBT_SDK_UI_QNX_LIBS)
-	$(call nbt_qnx_link,$@,$(filter %.o %.a,$^),$(NBT_SDK_QNX_LDLIBS))
+# --- The head unit: a module, loaded into NBT Manager's nbt-runner. The link
+# checks the module and its licences (ours, the fonts'). ---
+# The runner gives a module no network: no tester connection of its own there.
+MOD_SRC := $(subst src/hsfz_link.cpp,src/hsfz_link_none.cpp,$(APP_SRC))
+MOD_OBJ := $(call objs,mod,$(MOD_SRC)) $(call font_objs,mod)
+$(MOD_APP): $(MOD_OBJ) $(NBT_SDK_MOD_DEPS)
+	$(call nbt_module_link,$@,$(MOD_OBJ),MPL-2.0 AND OFL-1.1)
 
-$(QNX_APP): $(QNX_APP)-unstripped
-	$(NBT_LLVM_BIN)/llvm-strip -o $@ $<
+module: $(MOD_APP)
 
-qnx: $(QNX_APP)
-
-# The car runs QNX 6.5.0 SP1: the program's imports must exist there (the
-# sysroot's folder of the program's CPU); libKD calls its kdMain.
-QNX65_SP1_SYSROOT ?= $(HOME)/src/tools/qnx-6.5sp1-tools/sdk/target/qnx6
-qnx-check: qnx
-	@$(NBT_LLVM_BIN)/llvm-nm -D --defined-only $(QNX_APP)-unstripped | grep -qw kdMain \
-		|| { echo "$(QNX_APP): kdMain is not exported"; exit 1; }
-	@if test -d "$(QNX65_SP1_SYSROOT)"; then \
-		$(PYTHON) $(NBT_SDK_ROOT)/tools/check_qnx_imports.py --sysroot "$(QNX65_SP1_SYSROOT)" \
-			--readelf $(NBT_MOD_READELF) $(QNX_APP)-unstripped; \
-	else echo "skipped: no QNX 6.5.0 SP1 sysroot at $(QNX65_SP1_SYSROOT)"; fi
-
-# The health check in the QNX 6.5 SP1 VM (no display there): the screens are
-# built and one frame is drawn off screen, then ready.
-VM_DIR := $(BUILD_DIR)/vm
-# The car's first frame must be the desktop's, every byte (NEON LVGL on Evo,
-# its portable path and the CPU-drawn window on the original NBT):
-# tools/first_frame.py runs the desktop build's health check for it.
-vm-test: $(QNX_APP) $(HOST_APP)
-	@mkdir -p $(VM_DIR)
-	cp $(QNX_APP) $(VM_DIR)/nbt-gauges
+# In the SDK's VM (QEMU, no GPU; sdk/docs/native-apps.md for what it needs):
+# the health check, whose frame must be the desktop's, every byte (NEON LVGL on
+# NBT EVO, its portable path and the CPU-drawn window on the NBT):
+# tools/first_frame.py runs the desktop build's for it. Then a user launch
+# with NBT Manager's diagnostics faked by the runner.
+VM_RUN := NBT_DATA_DIR=/dev/shmem nbt-runner --nbt-payload /proc/boot/$(notdir $(MOD_APP))
+VM_FAKE := NBT_SURFACE=5 NBT_BRIDGE_CAPS=show,diag NBT_RUNNER_FAKE_GL=1 NBT_RUNNER_FAKE_CHANNELS=1
+vm-test: $(NBT_SDK_RUNNER) $(MOD_APP) $(HOST_APP)
 	frame="$$($(PYTHON) tools/first_frame.py $(HOST_APP))" && test -n "$$frame" && \
-	QEMU_RUN_SECS=60 $(NBT_SDK_VM_RUN) \
-		-c "NBT_LAUNCH=check NBT_DATA_DIR=/dev/shmem nbt-gauges &" -c "waitfor /none 10" \
-		-c "slay -s TERM nbt-gauges" -c "waitfor /none 2" \
-		-x 'screens ready, 1280x480' -x "$$frame" \
-		$(VM_DIR)/nbt-gauges
+	QEMU_RUN_SECS=120 $(NBT_SDK_VM_RUN) \
+		-c "NBT_LAUNCH=check $(VM_RUN) &" \
+		-c "waitfor /none 10" -c "slay -s TERM nbt-runner" -c "waitfor /none 3" \
+		-c "NBT_LAUNCH=user $(VM_FAKE) $(VM_RUN) &" \
+		-c "waitfor /none 20" -c "slay -s TERM nbt-runner" -c "waitfor /none 3" \
+		-x 'screens ready, 1280x480' -x "$$frame" -x 'dme: NBT Manager answers' \
+		-x 'fake-(gl|video): closed: [1-9][0-9]* frames' \
+		$(NBT_SDK_RUNNER) $(MOD_APP)
 
-# --- The signed package; QNX_CPU=x86: the original NBT's,
+# --- The signed package; QNX_CPU=x86: the NBT's,
 # gauges-<version>-x86.nbt ---
-PACKAGE_INPUT ?= $(QNX_APP)
+PACKAGE_INPUT ?= $(MOD_APP)
 PACKAGE := $(BUILD_DIR)/gauges-$(APP_VERSION)$(if $(filter x86,$(QNX_CPU)),-x86).nbt
 PACKAGE_PLATFORM := $(if $(filter x86,$(QNX_CPU)),--platform qnx6.5-x86)
 PACKAGE_ARGS := release/package.args
@@ -262,5 +254,5 @@ DEPS := $(shell find $(OBJ_DIR) -name '*.d' 2>/dev/null)
 $(call nbt_stamp,$(call stamp,host),$(HOST_COMPILE),$(CXX))
 $(call nbt_stamp,$(call stamp,asan),$(ASAN_COMPILE),$(CXX))
 $(call nbt_stamp,$(call stamp,host-c),$(HOST_C_COMPILE),$(CC))
-$(call nbt_stamp,$(call stamp,qnx),$(QNX_COMPILE),,$(NBT_TOOLCHAIN)/VERSION)
-$(call nbt_stamp,$(call stamp,qnx-c),$(QNX_C_COMPILE),,$(NBT_TOOLCHAIN)/VERSION)
+$(call nbt_stamp,$(call stamp,mod),$(MOD_COMPILE),,$(NBT_TOOLCHAIN)/VERSION)
+$(call nbt_stamp,$(call stamp,mod-c),$(MOD_C_COMPILE),,$(NBT_TOOLCHAIN)/VERSION)
