@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, ru (en.txt defines the keys and the rules). The car's screen
+# is in capitals, the phone's page in sentence case.
+
+# The car's pages and the top bar.
+page_engine = ДВИГАТЕЛЬ
+page_fuel_air = ТОПЛИВО И ВОЗДУХ
+page_temperatures = ТЕМПЕРАТУРЫ
+page_ignition = ЗАЖИГАНИЕ
+page_transmission = ТРАНСМИССИЯ
+page_more = ЕЩЁ
+page_connection = ПОДКЛЮЧЕНИЕ
+page_dpf = DPF
+status_demo = ДЕМО
+status_dme = DME  {1} ГЦ
+status_car_data = ДАННЫЕ IDRIVE
+status_waiting = ОЖИДАНИЕ ДАННЫХ
+status_no_car_data = НЕТ ДАННЫХ
+status_searching = ПОИСК
+status_connecting = ПОДКЛЮЧЕНИЕ
+
+# The values' names.
+rpm = ОБОРОТЫ
+speed = СКОРОСТЬ
+boost = НАДДУВ
+boost_target = НАДДУВ, ЦЕЛЬ
+manifold = ДАВЛ. НА ВПУСКЕ
+barometric = АТМ. ДАВЛЕНИЕ
+lambda = ЛЯМБДА
+lambda_target = ЛЯМБДА, ЦЕЛЬ
+timing = УГОЛ ЗАЖИГАНИЯ
+rail = ДАВЛ. В РАМПЕ
+fuel_supply = ДАВЛ. ТОПЛИВА
+oil_pressure = ДАВЛ. МАСЛА
+coolant = ОХЛ. ЖИДКОСТЬ
+oil = МАСЛО
+intake_air = ВОЗДУХ НА ВПУСКЕ
+charge_air = НАДДУВ. ВОЗДУХ
+ambient = СНАРУЖИ
+catalyst = КАТАЛИЗАТОР
+throttle = ДРОССЕЛЬ
+pedal = ПЕДАЛЬ ГАЗА
+load = НАГРУЗКА
+air_mass = РАСХОД ВОЗДУХА
+short_trim = КРАТКОСР. КОРР.
+long_trim = ДОЛГОСР. КОРР.
+battery = АККУМУЛЯТОР
+torque = КРУТ. МОМЕНТ
+front_left = ПЕРЕДНЕЕ ЛЕВОЕ
+front_right = ПЕРЕДНЕЕ ПРАВОЕ
+rear_left = ЗАДНЕЕ ЛЕВОЕ
+rear_right = ЗАДНЕЕ ПРАВОЕ
+slip_fl = ПРОБУКС. ПЛ
+slip_fr = ПРОБУКС. ПП
+slip_rl = ПРОБУКС. ЗЛ
+slip_rr = ПРОБУКС. ЗП
+steering = РУЛЬ
+lateral = ПОПЕРЕЧНОЕ
+longitudinal = ПРОДОЛЬНОЕ
+front_axle = ПЕРЕДНЯЯ ОСЬ
+xdrive_clutch = МУФТА XDRIVE
+tyre_fl = ШИНА ПЛ
+tyre_fr = ШИНА ПП
+tyre_rl = ШИНА ЗЛ
+tyre_rr = ШИНА ЗП
+gear = ПЕРЕДАЧА
+drive_mode = РЕЖИМ ДВИЖЕНИЯ
+gearbox_oil = МАСЛО КПП
+fuel_type = ВИД ТОПЛИВА
+soot_load = УРОВЕНЬ САЖИ
+regeneration = РЕГЕНЕРАЦИЯ
+pressure_drop = ПЕРЕПАД ДАВЛ.
+filter_inlet = ВХОД ФИЛЬТРА
+filter_outlet = ВЫХОД ФИЛЬТРА
+regen_every = РЕГЕН. КАЖДЫЕ
+since_regen = ПОСЛЕ РЕГЕН.
+soot_mass = МАССА САЖИ
+ash = ЗОЛА
+exhaust = ВЫХЛОП
+egr = EGR
+egr_temp = ТЕМП. EGR
+nox = NOX
+battery_charge = ЗАРЯД АКБ
+fuel_level = УРОВЕНЬ ТОПЛИВА
+range = ЗАПАС ХОДА
+gear_lever = СЕЛЕКТОР
+shift_program = ПРОГРАММА КПП
+cylinder = ЦИЛ. {1}
+
+# The particulate filter's regeneration.
+regen_off = НЕТ
+regen_on = ИДЁТ
+regen_passive = ПАССИВНАЯ
+regen_active = АКТИВНАЯ
+
+# Gauges, tiles, IGNITION.
+peak = ПИК {1}
+max = МАКС. {1}
+corrections = КОРРЕКЦИИ
+corrections_note = Коррекции по цилиндрам: нужен файл определений, см. README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = МОМЕНТ И МОЩНОСТЬ
+power = МОЩНОСТЬ
+power_unit = л.с.
+rpm_axis = x1000 ОБ/МИН
+dyno_at = {1} @ {2}
+dyno_max = МАКС. {1}  {2}
+dyno_empty = Графики строятся при работающем двигателе.
+drive = ПРИВОД
+front = ПЕРЕД
+rear = ЗАД
+rear_wheel_drive = ЗАДНИЙ ПРИВОД
+set_drivetrain = УКАЖИТЕ В НАСТРОЙКАХ
+clutch = МУФТА  {1}
+left = Л
+right = П
+slip = ПРОБУКС. {1}
+tyre = ШИНА {1}
+no_wheel_speeds = НЕТ СКОРОСТИ КОЛЁС
+transmission_note = Колёса, масло КПП: от автомобиля. Раздатка: файл определений (README).
+
+# CONNECTION: where the values come from.
+info_source = ИСТОЧНИК
+info_dme = DME
+info_gateway = ШЛЮЗ
+info_tester = тестер {1}
+info_index = ИНДЕКС DME
+info_standard = СТАНДАРТНЫЕ ДАННЫЕ
+info_obd = (OBD, режим 01)
+info_definitions = ФАЙЛ ОПРЕДЕЛЕНИЙ
+info_values = параметров {1}, отвечают {2}
+info_refused = , отклонено {1}
+info_requests = ЗАПРОСЫ
+info_answered = {1}, с ответом {2}
+info_timed_out = , без ответа {1}
+info_connections = ПОДКЛЮЧЕНИЯ
+info_problem = ПОСЛЕДНЯЯ ОШИБКА
+info_none = нет
+info_searched = ГДЕ ИСКАЛИ
+info_car_data = ДАННЫЕ IDRIVE
+info_version = ВЕРСИЯ
+source_auto = автоматически (DME, затем данные iDrive)
+source_dme = двигатель из DME, остальное из iDrive
+source_car_data = только данные iDrive
+source_demo = демо
+dme_off = выкл.
+dme_searching = поиск шлюза
+dme_connecting = подключение
+dme_identifying = опрос DME
+dme_reading = чтение
+dme_waiting = скоро новая попытка
+dme_rate = чтение, {1} в секунду
+dme_rate_batched = чтение группами, {1} в секунду
+path_gateway = шлюз автомобиля
+path_most = по шине MOST
+car_data_not_granted = нет разрешения
+car_data_receiving = поступают
+car_data_nothing = разрешены, но пока не поступают
+hint = ВРАЩЕНИЕ: СТРАНИЦЫ    НАЖАТИЕ: СБРОС ПИКОВ    BACK: ЗАКРЫТЬ
+peaks_reset = Пики сброшены
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Двигатель
+phone_fuel_air = Топл./воздух
+phone_temperatures = Температуры
+phone_ignition = Зажигание
+phone_transmission = Трансмиссия
+phone_more = Ещё
+phone_connection = Подключение
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Источник данных: {1}
+phone_demo = Демо
+phone_dme = DME, {1} Гц
+phone_car_data = Данные iDrive
+phone_searching = Поиск
+phone_connecting = Подключение
+phone_page = Страница в автомобиле
+phone_no_values = Данных пока нет.
+phone_reset = Сбросить пики
+phone_value = {1}: {2}
+phone_top = {1}, макс. {2}
+phone_dme_line = DME: {1}
+phone_gateway = Шлюз: {1}
+phone_none_found = не найден
+phone_problem = Последняя ошибка: {1}
+phone_car_data_line = Данные iDrive: {1}
+phone_nothing_yet = пока нет
+phone_version = Версия: {1}

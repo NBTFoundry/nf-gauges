@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, pl (en.txt defines the keys).
+
+# The car's pages and the top bar.
+page_engine = SILNIK
+page_fuel_air = PALIWO I POWIETRZE
+page_temperatures = TEMPERATURY
+page_ignition = ZAPŁON
+page_transmission = NAPĘD
+page_more = WIĘCEJ
+page_connection = POŁĄCZENIE
+page_dpf = DPF
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = DANE SAMOCHODU Z IDRIVE
+status_waiting = OCZEKIWANIE NA DANE
+status_no_car_data = BRAK DANYCH SAMOCHODU
+status_searching = SZUKANIE
+status_connecting = ŁĄCZENIE
+
+# The values' names.
+rpm = OBROTY
+speed = PRĘDKOŚĆ
+boost = DOŁADOWANIE
+boost_target = DOŁAD. ZADANE
+manifold = CIŚN. DOLOTU
+barometric = CIŚN. ATMOSF.
+lambda = LAMBDA
+lambda_target = LAMBDA ZADANA
+timing = KĄT ZAPŁONU
+rail = CIŚN. NA LISTWIE
+fuel_supply = CIŚNIENIE PALIWA
+oil_pressure = CIŚNIENIE OLEJU
+coolant = PŁYN CHŁODZĄCY
+oil = OLEJ
+intake_air = POW. ZASYSANE
+charge_air = POW. DOŁADOWANE
+ambient = NA ZEWNĄTRZ
+catalyst = KATALIZATOR
+throttle = PRZEPUSTNICA
+pedal = PEDAŁ GAZU
+load = OBCIĄŻENIE
+air_mass = MASA POWIETRZA
+short_trim = KOREKTA KRÓTKA
+long_trim = KOREKTA DŁUGA
+battery = AKUMULATOR
+torque = MOMENT OBR.
+front_left = LEWY PRZÓD
+front_right = PRAWY PRZÓD
+rear_left = LEWY TYŁ
+rear_right = PRAWY TYŁ
+slip_fl = POŚLIZG LP
+slip_fr = POŚLIZG PP
+slip_rl = POŚLIZG LT
+slip_rr = POŚLIZG PT
+steering = KIEROWNICA
+lateral = POPRZECZNE
+longitudinal = WZDŁUŻNE
+front_axle = OŚ PRZEDNIA
+xdrive_clutch = SPRZĘGŁO XDRIVE
+tyre_fl = OPONA LP
+tyre_fr = OPONA PP
+tyre_rl = OPONA LT
+tyre_rr = OPONA PT
+gear = BIEG
+drive_mode = TRYB JAZDY
+gearbox_oil = OLEJ W SKRZYNI
+fuel_type = RODZAJ PALIWA
+soot_load = POZIOM SADZY
+regeneration = REGENERACJA
+pressure_drop = RÓŻNICA CIŚN.
+filter_inlet = PRZED FILTREM
+filter_outlet = ZA FILTREM
+regen_every = REGENER. CO
+since_regen = OD REGENERACJI
+soot_mass = MASA SADZY
+ash = POPIÓŁ
+exhaust = SPALINY
+egr = EGR
+egr_temp = TEMP. EGR
+nox = NOX
+battery_charge = STAN AKUM.
+fuel_level = POZIOM PALIWA
+range = ZASIĘG
+gear_lever = DŹWIGNIA BIEGÓW
+shift_program = PROGRAM SKRZYNI
+cylinder = CYL. {1}
+
+# The particulate filter's regeneration.
+regen_off = WYŁ.
+regen_on = WŁ.
+regen_passive = PASYWNA
+regen_active = AKTYWNA
+
+# Gauges, tiles, IGNITION.
+peak = MAKS. {1}
+max = MAKS. {1}
+corrections = KOREKTY
+corrections_note = Korekty dla cylindrów pochodzą z pliku definicji: zobacz README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = MOMENT I MOC
+power = MOC
+power_unit = KM
+rpm_axis = x1000 OBR/MIN
+dyno_at = {1} @ {2}
+dyno_max = MAKS. {1}  {2}
+dyno_empty = Wykresy powstają podczas pracy silnika.
+drive = NAPĘD
+front = PRZÓD
+rear = TYŁ
+rear_wheel_drive = NAPĘD NA TYŁ
+set_drivetrain = WYBIERZ W USTAWIENIACH
+clutch = SPRZĘGŁO  {1}
+left = L
+right = P
+slip = POŚLIZG {1}
+tyre = OPONA {1}
+no_wheel_speeds = BRAK PRĘDKOŚCI KÓŁ
+transmission_note = Prędkości kół i olej w skrzyni: z samochodu, jeśli je podaje. Rozdział momentu: z pliku definicji, zobacz README.
+
+# CONNECTION: where the values come from.
+info_source = ŹRÓDŁO
+info_dme = DME
+info_gateway = GATEWAY
+info_tester = tester {1}
+info_index = INDEKS DME
+info_standard = WARTOŚCI STANDARDOWE
+info_obd = (tryb OBD 01)
+info_definitions = PLIK DEFINICJI
+info_values = wartości: {1}, z odpowiedzią: {2}
+info_refused = , odrzucone: {1}
+info_requests = ZAPYTANIA
+info_answered = {1}, z odpowiedzią: {2}
+info_timed_out = , bez odpowiedzi: {1}
+info_connections = POŁĄCZENIA
+info_problem = OSTATNI PROBLEM
+info_none = brak
+info_searched = PRZESZUKANO
+info_car_data = DANE SAMOCHODU Z IDRIVE
+info_version = WERSJA
+source_auto = automatycznie (DME, potem dane z iDrive)
+source_dme = silnik z DME, reszta z iDrive
+source_car_data = tylko dane z iDrive
+source_demo = demo
+dme_off = wył.
+dme_searching = szukanie gatewaya
+dme_connecting = łączenie
+dme_identifying = odpytywanie DME
+dme_reading = odczyt
+dme_waiting = zaraz kolejna próba
+dme_rate = odczyt, {1} na sekundę
+dme_rate_batched = odczyt, {1} na sekundę, grupowo
+path_gateway = gateway samochodu
+path_most = połączenie MOST
+car_data_not_granted = brak zgody
+car_data_receiving = odbieranie
+car_data_nothing = zgoda jest, danych jeszcze brak
+hint = OBRÓĆ: STRONA    NACIŚNIJ: ZERUJ MAKSIMA    BACK: ZAMKNIJ
+peaks_reset = Wyzerowano maksima
+
+#@ max 24
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Silnik
+phone_fuel_air = Paliwo i powietrze
+phone_temperatures = Temperatury
+phone_ignition = Zapłon
+phone_transmission = Napęd
+phone_more = Więcej
+phone_connection = Połączenie
+phone_dpf = DPF
+
+#@ max 120
+# The phone's texts: 120 bytes each.
+phone_values_from = Źródło wartości: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = Dane samochodu z iDrive
+phone_searching = Szukanie
+phone_connecting = Łączenie
+phone_page = Strona w samochodzie
+phone_no_values = Brak wartości.
+phone_reset = Zeruj maksima
+phone_value = {1}: {2}
+phone_top = {1}, maks. {2}
+phone_dme_line = DME: {1}
+phone_gateway = Gateway: {1}
+phone_none_found = nie znaleziono
+phone_problem = Ostatni problem: {1}
+phone_car_data_line = Dane samochodu z iDrive: {1}
+phone_nothing_yet = jeszcze brak danych
+phone_version = Wersja: {1}

@@ -39,7 +39,7 @@ endif
 stamp = $(OBJ_DIR)/$(1).stamp
 
 # --- Our sources; the texts (text/, generated) and the fonts of their
-# Chinese and Japanese characters and of the large figures (generated, C).
+# Chinese, Japanese and Korean characters and of the large figures (generated, C).
 # The UI kit, its fonts and LVGL come from the SDK (NBT_SDK_UI_*). ---
 CORE_SRC := src/channels.cpp src/units.cpp src/obd.cpp src/hsfz.cpp src/hsfz_link.cpp src/defs.cpp \
 	src/sources.cpp src/dme.cpp src/dyno.cpp src/car_art.cpp src/plot.cpp src/phone_page.cpp src/names.cpp src/text.cpp
@@ -83,13 +83,13 @@ $(GEN_DIR)/version.c: FORCE
 	@if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi
 FORCE:
 
-# --- Texts: text/*.txt into C++, their Chinese and Japanese characters and
+# --- Texts: text/*.txt into C++, their Chinese, Japanese and Korean characters and
 # the large figures into fonts on the kit's Latin ones (Noto Sans CJK: a
 # distribution's fonts-noto-cjk; the figures: LVGL's Montserrat, in the SDK).
 # Generated files are committed; the tests check them. ---
 NOTO_CJK ?= /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
 UI_TEXT = $(PYTHON) $(NBT_SDK_ROOT)/tools/ui_text.py --catalog text --header src/text.hpp \
-	--source src/text.cpp --namespace gauges --guard GAUGES_TEXT_HPP
+	--source src/text.cpp --namespace gauges --guard GAUGES_TEXT_HPP --all
 UI_FONTS = $(PYTHON) $(NBT_SDK_ROOT)/tools/make_ui_fonts.py --catalog text --out src/fonts
 
 text:
@@ -172,7 +172,7 @@ check-static-init: $(call objs,host,$(APP_SRC))
 	done; \
 	echo "OK: no .init_array/.ctors in our objects"
 
-# NBT_THEME (bmw, mini, supra) and NBT_LANGUAGE (en, fr, de, it, es, zh, ja)
+# NBT_THEME (bmw, mini, supra) and NBT_LANGUAGE (en, fr, de... zh-TW)
 # choose NBT Manager's look and language; BMW in English without.
 shots: $(SHOT)
 	@mkdir -p $(BUILD_DIR)/shots

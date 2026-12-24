@@ -3,7 +3,7 @@
 // PNG (make shots: build/shots/<page>.png), or one page as a seamless loop of
 // raw frames for the README's animations (make anims: docs/screens/<page>.webp).
 // In NBT Manager's theme and language of NBT_THEME (bmw, mini, supra) and
-// NBT_LANGUAGE (en, fr, de, it, es, zh, ja); BMW in English without.
+// NBT_LANGUAGE (en, fr, de... zh-TW); BMW in English without.
 //   gauges-shot <dir> [width height] [t_ms] [imperial] [afr]
 //   gauges-shot --frames <page> [width height] [fps] > frames.bgr0
 #include <math.h>

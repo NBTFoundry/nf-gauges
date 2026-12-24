@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, ko (en.txt defines the keys). Units, iDrive's drive modes
+# and the status line (printable ASCII, src/main.cpp) are not here.
+
+# The car's pages and the top bar.
+page_engine = 엔진
+page_fuel_air = 연료 및 흡기
+page_temperatures = 온도
+page_ignition = 점화
+page_transmission = 구동계
+page_more = 더보기
+page_connection = 연결
+page_dpf = DPF
+status_demo = 데모
+status_dme = DME  {1} HZ
+status_car_data = IDRIVE 차량 데이터
+status_waiting = 차량 데이터 대기 중
+status_no_car_data = 차량 데이터 없음
+status_searching = 검색 중
+status_connecting = 연결 중
+
+# The values' names.
+rpm = 회전수
+speed = 속도
+boost = 부스트압
+boost_target = 목표 부스트압
+manifold = 흡기 매니폴드압
+barometric = 대기압
+lambda = 람다
+lambda_target = 목표 람다
+timing = 점화 시기
+rail = 레일압
+fuel_supply = 연료 공급압
+oil_pressure = 오일압
+coolant = 냉각수 온도
+oil = 오일 온도
+intake_air = 흡기 온도
+charge_air = 과급 공기 온도
+ambient = 외기 온도
+catalyst = 촉매 온도
+throttle = 스로틀
+pedal = 가속 페달
+load = 부하
+air_mass = 흡입 공기량
+short_trim = 단기 연료 보정
+long_trim = 장기 연료 보정
+battery = 배터리
+torque = 토크
+front_left = 앞 왼쪽
+front_right = 앞 오른쪽
+rear_left = 뒤 왼쪽
+rear_right = 뒤 오른쪽
+slip_fl = 슬립 앞 왼쪽
+slip_fr = 슬립 앞 오른쪽
+slip_rl = 슬립 뒤 왼쪽
+slip_rr = 슬립 뒤 오른쪽
+steering = 조향각
+lateral = 횡가속도
+longitudinal = 종가속도
+front_axle = 앞 차축
+xdrive_clutch = XDRIVE 클러치
+tyre_fl = 타이어 앞 왼쪽
+tyre_fr = 타이어 앞 오른쪽
+tyre_rl = 타이어 뒤 왼쪽
+tyre_rr = 타이어 뒤 오른쪽
+gear = 기어
+drive_mode = 주행 모드
+gearbox_oil = 변속기 오일 온도
+fuel_type = 연료 종류
+soot_load = 매연 포집률
+regeneration = 재생
+pressure_drop = 차압
+filter_inlet = 필터 입구
+filter_outlet = 필터 출구
+regen_every = 재생 주기
+since_regen = 마지막 재생 이후
+soot_mass = 매연량
+ash = 회분
+exhaust = 배기 온도
+egr = EGR
+egr_temp = EGR 온도
+nox = NOX
+battery_charge = 배터리 충전량
+fuel_level = 연료량
+range = 주행 가능 거리
+gear_lever = 변속 레버
+shift_program = 변속 프로그램
+cylinder = {1}번 실린더
+
+# The particulate filter's regeneration.
+regen_off = 꺼짐
+regen_on = 재생 중
+regen_passive = 자연 재생
+regen_active = 강제 재생
+
+# Gauges, tiles, IGNITION.
+peak = 피크 {1}
+max = 최대 {1}
+corrections = 보정
+corrections_note = 실린더별 보정값은 정의 파일이 있어야 표시됩니다. README를 참고하세요.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = 토크 및 출력
+power = 출력
+power_unit = PS
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = 최대 {1}  {2}
+dyno_empty = 엔진이 작동하면 곡선이 그려집니다.
+drive = 구동
+front = 앞
+rear = 뒤
+rear_wheel_drive = 후륜구동
+set_drivetrain = 설정에서 선택하세요
+clutch = 클러치  {1}
+left = 왼쪽
+right = 오른쪽
+slip = 슬립 {1}
+tyre = 타이어 {1}
+no_wheel_speeds = 휠 속도 없음
+transmission_note = 휠 속도·오일 온도: 차량이 응답할 때 표시. 구동력 배분: 정의 파일 필요(README 참고).
+
+# CONNECTION: where the values come from.
+info_source = 데이터 소스
+info_dme = DME
+info_gateway = 게이트웨이
+info_tester = 진단기 {1}
+info_index = DME 인덱스
+info_standard = 표준 값
+info_obd = (OBD 모드 01)
+info_definitions = 정의 파일
+info_values = 값 {1}개, 응답 {2}개
+info_refused = , 거부 {1}개
+info_requests = 요청
+info_answered = {1}, 응답 {2}
+info_timed_out = , 시간 초과 {1}
+info_connections = 연결 횟수
+info_problem = 최근 문제
+info_none = 없음
+info_searched = 검색 범위
+info_car_data = IDRIVE 차량 데이터
+info_version = 버전
+source_auto = 자동(DME 우선, 다음으로 iDrive 차량 데이터)
+source_dme = 엔진은 DME, 나머지는 iDrive 차량 데이터
+source_car_data = iDrive 차량 데이터만
+source_demo = 데모
+dme_off = 꺼짐
+dme_searching = 게이트웨이를 찾는 중
+dme_connecting = 연결하는 중
+dme_identifying = DME에 요청하는 중
+dme_reading = 읽는 중
+dme_waiting = 다시 시도하려고 대기 중
+dme_rate = 읽는 중, 초당 {1}회
+dme_rate_batched = 읽는 중, 초당 {1}회, 묶음 요청
+path_gateway = 차량 게이트웨이
+path_most = MOST 연결
+car_data_not_granted = 허용되지 않음
+car_data_receiving = 수신 중
+car_data_nothing = 허용됨, 아직 데이터 없음
+hint = 돌리기: 페이지    누르기: 피크 초기화    BACK: 닫기
+peaks_reset = 피크 값을 초기화했습니다
+
+#@ max 24
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = 엔진
+phone_fuel_air = 연료 및 흡기
+phone_temperatures = 온도
+phone_ignition = 점화
+phone_transmission = 구동계
+phone_more = 더보기
+phone_connection = 연결
+phone_dpf = DPF
+
+#@ max 120
+# The phone's texts: 120 bytes each.
+phone_values_from = 데이터 소스: {1}
+phone_demo = 데모
+phone_dme = DME {1} Hz
+phone_car_data = iDrive 차량 데이터
+phone_searching = 검색 중
+phone_connecting = 연결 중
+phone_page = 차량에 표시할 페이지
+phone_no_values = 아직 값이 없습니다.
+phone_reset = 피크 값 초기화
+phone_value = {1}: {2}
+phone_top = {1}, 최고 {2}
+phone_dme_line = DME: {1}
+phone_gateway = 게이트웨이: {1}
+phone_none_found = 찾지 못함
+phone_problem = 최근 문제: {1}
+phone_car_data_line = iDrive 차량 데이터: {1}
+phone_nothing_yet = 아직 없음
+phone_version = 버전: {1}

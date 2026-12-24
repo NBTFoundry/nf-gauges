@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, pt (en.txt defines the keys and says how they are used).
+
+# The car's pages and the top bar.
+page_engine = MOTOR
+page_fuel_air = COMBUSTÍVEL E AR
+page_temperatures = TEMPERATURAS
+page_ignition = IGNIÇÃO
+page_transmission = TRANSMISSÃO
+page_more = MAIS
+page_connection = LIGAÇÃO
+page_dpf = DPF
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = DADOS DO IDRIVE
+status_waiting = À ESPERA DE DADOS
+status_no_car_data = SEM DADOS
+status_searching = A PROCURAR
+status_connecting = A LIGAR
+
+# The values' names.
+rpm = ROTAÇÕES
+speed = VELOCIDADE
+boost = TURBO
+boost_target = TURBO ALVO
+manifold = COLETOR
+barometric = PRESSÃO ATM.
+lambda = LAMBDA
+lambda_target = LAMBDA ALVO
+timing = AVANÇO
+rail = PRESSÃO RAIL
+fuel_supply = ALIM. COMBUST.
+oil_pressure = PRESSÃO ÓLEO
+coolant = LÍQ. REFRIG.
+oil = ÓLEO
+intake_air = AR ADMISSÃO
+charge_air = AR DO TURBO
+ambient = EXTERIOR
+catalyst = CATALISADOR
+throttle = BORBOLETA
+pedal = PEDAL
+load = CARGA
+air_mass = MASSA DE AR
+short_trim = CORR. CURTA
+long_trim = CORR. LONGA
+battery = BATERIA
+torque = BINÁRIO
+front_left = FRENTE ESQ.
+front_right = FRENTE DIR.
+rear_left = TRÁS ESQ.
+rear_right = TRÁS DIR.
+slip_fl = PATIN. FE
+slip_fr = PATIN. FD
+slip_rl = PATIN. TE
+slip_rr = PATIN. TD
+steering = VOLANTE
+lateral = LATERAL
+longitudinal = LONGITUDINAL
+front_axle = EIXO DIANTEIRO
+xdrive_clutch = EMBR. XDRIVE
+tyre_fl = PNEU FE
+tyre_fr = PNEU FD
+tyre_rl = PNEU TE
+tyre_rr = PNEU TD
+gear = MUDANÇA
+drive_mode = MODO CONDUÇÃO
+gearbox_oil = ÓLEO DA CAIXA
+fuel_type = TIPO COMBUST.
+soot_load = CARGA FULIGEM
+regeneration = REGENERAÇÃO
+pressure_drop = PRESSÃO DIF.
+filter_inlet = ENTR. FILTRO
+filter_outlet = SAÍDA FILTRO
+regen_every = REGEN. A CADA
+since_regen = DESDE REGEN.
+soot_mass = MASSA FULIGEM
+ash = CINZAS
+exhaust = ESCAPE
+egr = EGR
+egr_temp = TEMP. EGR
+nox = NOX
+battery_charge = CARGA BATERIA
+fuel_level = COMBUSTÍVEL
+range = AUTONOMIA
+gear_lever = SELETOR
+shift_program = PROGR. CAIXA
+cylinder = CIL {1}
+
+# The particulate filter's regeneration.
+regen_off = INATIVA
+regen_on = EM CURSO
+regen_passive = PASSIVA
+regen_active = ATIVA
+
+# Gauges, tiles, IGNITION.
+peak = PICO {1}
+max = MÁX {1}
+corrections = CORREÇÕES
+corrections_note = As correções por cilindro vêm de um ficheiro de definições: consulte o README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = BINÁRIO E POTÊNCIA
+power = POTÊNCIA
+power_unit = cv
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = MÁX {1}  {2}
+dyno_empty = As curvas formam-se com o motor a trabalhar.
+drive = TRAÇÃO
+front = FRENTE
+rear = TRÁS
+rear_wheel_drive = TRAÇÃO TRASEIRA
+set_drivetrain = ESCOLHA NAS DEFINIÇÕES
+clutch = EMBRAIAGEM  {1}
+left = E
+right = D
+slip = PATIN. {1}
+tyre = PNEU {1}
+no_wheel_speeds = SEM VELOCIDADE DAS RODAS
+transmission_note = Velocidade das rodas e óleo da caixa: do carro, se responder. Repartição: ficheiro de definições (README).
+
+# CONNECTION: where the values come from.
+info_source = ORIGEM
+info_dme = DME
+info_gateway = GATEWAY
+info_tester = testador {1}
+info_index = ÍNDICE DME
+info_standard = VALORES PADRÃO
+info_obd = (OBD modo 01)
+info_definitions = FICH. DEFINIÇÕES
+info_values = {1} valores, {2} com resposta
+info_refused = , {1} recusados
+info_requests = PEDIDOS
+info_answered = {1}, {2} com resposta
+info_timed_out = , {1} sem resposta
+info_connections = LIGAÇÕES
+info_problem = ÚLTIMO PROBLEMA
+info_none = nenhum
+info_searched = PROCURADOS
+info_car_data = DADOS DO IDRIVE
+info_version = VERSÃO
+source_auto = automática (DME, depois dados do iDrive)
+source_dme = DME para o motor, dados do iDrive para o resto
+source_car_data = só dados do iDrive
+source_demo = demo
+dme_off = desligada
+dme_searching = a procurar o gateway
+dme_connecting = a ligar
+dme_identifying = a consultar a DME
+dme_reading = a ler
+dme_waiting = nova tentativa em breve
+dme_rate = a ler, {1} por segundo
+dme_rate_batched = a ler, {1} por segundo, em grupo
+path_gateway = o gateway do carro
+path_most = a ligação MOST
+car_data_not_granted = não autorizados
+car_data_receiving = a receber
+car_data_nothing = autorizados, ainda sem valores
+hint = RODAR: PÁGINA    PREMIR: REPOR PICOS    BACK: FECHAR
+peaks_reset = Picos repostos
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Motor
+phone_fuel_air = Combustível e ar
+phone_temperatures = Temperaturas
+phone_ignition = Ignição
+phone_transmission = Transmissão
+phone_more = Mais
+phone_connection = Ligação
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Origem dos valores: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = Dados do iDrive
+phone_searching = A procurar
+phone_connecting = A ligar
+phone_page = Página no carro
+phone_no_values = Ainda não há valores.
+phone_reset = Repor os picos
+phone_value = {1}: {2}
+phone_top = {1}, máx. {2}
+phone_dme_line = DME: {1}
+phone_gateway = Gateway: {1}
+phone_none_found = nenhum encontrado
+phone_problem = Último problema: {1}
+phone_car_data_line = Dados do iDrive: {1}
+phone_nothing_yet = ainda sem valores
+phone_version = Versão: {1}

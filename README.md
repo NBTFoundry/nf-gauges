@@ -194,7 +194,7 @@ make anims                            # docs/screens/*.webp (NBT_THEME, NBT_LANG
 ```
 
 Texts live in `text/<language>.txt`; `make text` regenerates `src/text.*` and
-the fonts of their Chinese and Japanese characters (`src/fonts`, Noto Sans
+the fonts of their Chinese, Japanese and Korean characters (`src/fonts`, Noto Sans
 CJK).
 
 CI and `vX.Y.Z` releases build against the SDK commit in `release/sdk.ref`

@@ -60,7 +60,7 @@ struct Colours {
 };
 
 // The kit's fonts in the language shown: Montserrat, Noto Sans CJK for
-// Chinese and Japanese; the figures' own sizes for readings.
+// Chinese, Japanese and Korean; the figures' own sizes for readings.
 struct Fonts {
     const lv_font_t *huge, *big, *large, *mid, *small, *tiny;
 };

@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, zh-TW (en.txt defines the keys).
+
+# The car's pages and the top bar.
+page_engine = 引擎
+page_fuel_air = 燃油與進氣
+page_temperatures = 溫度
+page_ignition = 點火
+page_transmission = 傳動
+page_more = 更多
+page_connection = 連線
+page_dpf = DPF
+status_demo = 示範
+status_dme = DME  {1} HZ
+status_car_data = IDRIVE 車輛資料
+status_waiting = 正在等待車輛資料
+status_no_car_data = 沒有車輛資料
+status_searching = 正在搜尋
+status_connecting = 正在連線
+
+# The values' names.
+rpm = 轉速
+speed = 車速
+boost = 增壓值
+boost_target = 目標增壓值
+manifold = 歧管壓力
+barometric = 大氣壓力
+lambda = LAMBDA
+lambda_target = 目標 LAMBDA
+timing = 點火正時
+rail = 油軌壓力
+fuel_supply = 供油壓力
+oil_pressure = 機油壓力
+coolant = 冷卻液溫度
+oil = 機油溫度
+intake_air = 進氣溫度
+charge_air = 增壓進氣溫度
+ambient = 車外溫度
+catalyst = 觸媒溫度
+throttle = 節氣門
+pedal = 油門踏板
+load = 引擎負荷
+air_mass = 進氣流量
+short_trim = 短期燃油修正
+long_trim = 長期燃油修正
+battery = 電瓶電壓
+torque = 扭力
+front_left = 左前
+front_right = 右前
+rear_left = 左後
+rear_right = 右後
+slip_fl = 左前打滑
+slip_fr = 右前打滑
+slip_rl = 左後打滑
+slip_rr = 右後打滑
+steering = 方向盤角度
+lateral = 橫向 G 值
+longitudinal = 縱向 G 值
+front_axle = 前軸
+xdrive_clutch = XDRIVE 離合器
+tyre_fl = 左前胎壓
+tyre_fr = 右前胎壓
+tyre_rl = 左後胎壓
+tyre_rr = 右後胎壓
+gear = 檔位
+drive_mode = 駕駛模式
+gearbox_oil = 變速箱油溫
+fuel_type = 燃油種類
+soot_load = 積碳程度
+regeneration = 再生
+pressure_drop = 壓差
+filter_inlet = DPF 入口溫度
+filter_outlet = DPF 出口溫度
+regen_every = 再生間隔
+since_regen = 距上次再生
+soot_mass = 積碳量
+ash = 灰分
+exhaust = 排氣溫度
+egr = EGR
+egr_temp = EGR 溫度
+nox = NOX
+battery_charge = 電瓶電量
+fuel_level = 剩餘油量
+range = 續航里程
+gear_lever = 排檔桿
+shift_program = 換檔模式
+cylinder = 第 {1} 缸
+
+# The particulate filter's regeneration.
+regen_off = 關
+regen_on = 開
+regen_passive = 被動
+regen_active = 主動
+
+# Gauges, tiles, IGNITION.
+peak = 峰值 {1}
+max = 最大 {1}
+corrections = 各缸修正
+corrections_note = 各缸修正值來自定義檔，請參閱 README。
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = 扭力與馬力
+power = 馬力
+power_unit = hp
+rpm_axis = x1000 RPM
+dyno_at = {1} @ {2}
+dyno_max = 最大 {1}  {2}
+dyno_empty = 引擎運轉後，曲線會逐漸成形。
+drive = 驅動
+front = 前
+rear = 後
+rear_wheel_drive = 後輪驅動
+set_drivetrain = 請在設定中選擇
+clutch = 離合器  {1}
+left = 左
+right = 右
+slip = 打滑 {1}
+tyre = 胎壓 {1}
+no_wheel_speeds = 沒有輪速資料
+transmission_note = 輪速與變速箱油溫來自車輛（若有回應）；扭力分配需要定義檔，請見 README。
+
+# CONNECTION: where the values come from.
+info_source = 來源
+info_dme = DME
+info_gateway = 閘道器
+info_tester = 診斷位址 {1}
+info_index = DME 索引
+info_standard = 標準數值
+info_obd = （OBD 模式 01）
+info_definitions = 定義檔
+info_values = {1} 個數值，{2} 個有回應
+info_refused = ，{1} 個遭拒
+info_requests = 請求
+info_answered = {1}，已回應 {2}
+info_timed_out = ，逾時 {1}
+info_connections = 連線次數
+info_problem = 上次問題
+info_none = 無
+info_searched = 已搜尋
+info_car_data = IDRIVE 車輛資料
+info_version = 版本
+source_auto = 自動（先用 DME，再用 iDrive 車輛資料）
+source_dme = 引擎用 DME，其餘用 iDrive 車輛資料
+source_car_data = 僅 iDrive 車輛資料
+source_demo = 示範
+dme_off = 關閉
+dme_searching = 正在搜尋閘道器
+dme_connecting = 正在連線
+dme_identifying = 正在詢問 DME
+dme_reading = 正在讀取
+dme_waiting = 稍後重試
+dme_rate = 正在讀取，每秒 {1} 次
+dme_rate_batched = 正在批次讀取，每秒 {1} 次
+path_gateway = 車輛閘道器
+path_most = MOST 連線
+car_data_not_granted = 未授權
+car_data_receiving = 正在接收
+car_data_nothing = 已授權，尚無資料
+hint = 旋轉：換頁    按下：重設峰值    BACK：關閉
+peaks_reset = 峰值已重設
+
+#@ max 24
+# The phone's page: the pages' names, at most 24 bytes, no comma.
+phone_engine = 引擎
+phone_fuel_air = 燃油與進氣
+phone_temperatures = 溫度
+phone_ignition = 點火
+phone_transmission = 傳動
+phone_more = 更多
+phone_connection = 連線
+phone_dpf = DPF
+
+#@ max 120
+# The phone's texts: 120 bytes each.
+phone_values_from = 資料來源：{1}
+phone_demo = 示範
+phone_dme = DME {1} Hz
+phone_car_data = iDrive 車輛資料
+phone_searching = 正在搜尋
+phone_connecting = 正在連線
+phone_page = 車上顯示的頁面
+phone_no_values = 尚無數值。
+phone_reset = 重設峰值
+phone_value = {1}：{2}
+phone_top = {1}，最高 {2}
+phone_dme_line = DME：{1}
+phone_gateway = 閘道器：{1}
+phone_none_found = 找不到
+phone_problem = 上次問題：{1}
+phone_car_data_line = iDrive 車輛資料：{1}
+phone_nothing_yet = 尚無資料
+phone_version = 版本：{1}

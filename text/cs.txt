@@ -1,0 +1,192 @@
+# SPDX-License-Identifier: MPL-2.0
+# Gauges' texts, cs (en.txt defines the keys). The car's screen is in capitals,
+# the phone's page in sentence case.
+
+# The car's pages and the top bar.
+page_engine = MOTOR
+page_fuel_air = PALIVO A VZDUCH
+page_temperatures = TEPLOTY
+page_ignition = ZAPALOVÁNÍ
+page_transmission = POHON
+page_more = DALŠÍ
+page_connection = PŘIPOJENÍ
+page_dpf = DPF
+status_demo = DEMO
+status_dme = DME  {1} HZ
+status_car_data = DATA Z IDRIVE
+status_waiting = ČEKÁNÍ NA DATA
+status_no_car_data = ŽÁDNÁ DATA Z AUTA
+status_searching = HLEDÁNÍ
+status_connecting = PŘIPOJOVÁNÍ
+
+# The values' names.
+rpm = OTÁČKY
+speed = RYCHLOST
+boost = PLNICÍ TLAK
+boost_target = PLNICÍ TLAK CÍL
+manifold = TLAK V SÁNÍ
+barometric = TLAK VZDUCHU
+lambda = LAMBDA
+lambda_target = LAMBDA CÍL
+timing = PŘEDSTIH
+rail = TLAK V RAILU
+fuel_supply = TLAK PALIVA
+oil_pressure = TLAK OLEJE
+coolant = CHLADICÍ KAP.
+oil = OLEJ
+intake_air = NASÁVANÝ VZDUCH
+charge_air = PLNICÍ VZDUCH
+ambient = VENKU
+catalyst = KATALYZÁTOR
+throttle = ŠKRTICÍ KLAPKA
+pedal = PEDÁL
+load = ZATÍŽENÍ
+air_mass = HMOTNOST VZD.
+short_trim = KRÁTK. KOREKCE
+long_trim = DLOUH. KOREKCE
+battery = BATERIE
+torque = TOČIVÝ MOMENT
+front_left = VPŘEDU VLEVO
+front_right = VPŘEDU VPRAVO
+rear_left = VZADU VLEVO
+rear_right = VZADU VPRAVO
+slip_fl = PROKLUZ PL
+slip_fr = PROKLUZ PP
+slip_rl = PROKLUZ ZL
+slip_rr = PROKLUZ ZP
+steering = ŘÍZENÍ
+lateral = PŘÍČNĚ
+longitudinal = PODÉLNĚ
+front_axle = PŘEDNÍ NÁPRAVA
+xdrive_clutch = SPOJKA XDRIVE
+tyre_fl = PNEU PL
+tyre_fr = PNEU PP
+tyre_rl = PNEU ZL
+tyre_rr = PNEU ZP
+gear = ZAŘAZENO
+drive_mode = JÍZDNÍ REŽIM
+gearbox_oil = OLEJ PŘEVODOVKY
+fuel_type = DRUH PALIVA
+soot_load = ZANESENÍ FILTRU
+regeneration = REGENERACE
+pressure_drop = DIFERENČNÍ TLAK
+filter_inlet = PŘED FILTREM
+filter_outlet = ZA FILTREM
+regen_every = INTERVAL REGEN.
+since_regen = OD REGENERACE
+soot_mass = HMOTNOST SAZÍ
+ash = POPEL
+exhaust = SPALINY
+egr = EGR
+egr_temp = TEPLOTA EGR
+nox = NOX
+battery_charge = NABITÍ BATERIE
+fuel_level = STAV PALIVA
+range = DOJEZD
+gear_lever = VOLICÍ PÁKA
+shift_program = PROGRAM ŘAZENÍ
+cylinder = VÁLEC {1}
+
+# The particulate filter's regeneration.
+regen_off = VYPNUTÁ
+regen_on = PROBÍHÁ
+regen_passive = PASIVNÍ
+regen_active = AKTIVNÍ
+
+# Gauges, tiles, IGNITION.
+peak = MAX {1}
+max = MAX {1}
+corrections = KOREKCE
+corrections_note = Korekce jednotlivých válců vyžadují definiční soubor: viz README.
+
+# TRANSMISSION: torque and power, the wheels, the drive.
+torque_power = TOČIVÝ MOMENT A VÝKON
+power = VÝKON
+power_unit = k
+rpm_axis = x1000 OT/MIN
+dyno_at = {1} @ {2}
+dyno_max = MAX {1}  {2}
+dyno_empty = Křivky se vykreslí za chodu motoru.
+drive = POHON
+front = VPŘEDU
+rear = VZADU
+rear_wheel_drive = POHON ZADNÍCH KOL
+set_drivetrain = ZVOLTE V NASTAVENÍ
+clutch = SPOJKA  {1}
+left = L
+right = P
+slip = PROKLUZ {1}
+tyre = PNEU {1}
+no_wheel_speeds = CHYBÍ OTÁČKY KOL
+transmission_note = Otáčky kol, olej převodovky: z auta, pokud je poskytuje. Rozdělení pohonu: definiční soubor, viz README.
+
+# CONNECTION: where the values come from.
+info_source = ZDROJ
+info_dme = DME
+info_gateway = BRÁNA
+info_tester = tester {1}
+info_index = INDEX DME
+info_standard = STANDARDNÍ HODNOTY
+info_obd = (režim OBD 01)
+info_definitions = DEFINIČNÍ SOUBOR
+info_values = hodnot: {1}, odpovídá: {2}
+info_refused = , odmítnuto: {1}
+info_requests = POŽADAVKY
+info_answered = {1}, zodpovězeno: {2}
+info_timed_out = , bez odpovědi: {1}
+info_connections = PŘIPOJENÍ
+info_problem = POSLEDNÍ PROBLÉM
+info_none = žádný
+info_searched = PROHLEDÁNO
+info_car_data = DATA Z IDRIVE
+info_version = VERZE
+source_auto = automaticky (DME, jinak data z iDrive)
+source_dme = motor z DME, ostatní z iDrive
+source_car_data = jen data z iDrive
+source_demo = demo
+dme_off = vypnuto
+dme_searching = hledání brány
+dme_connecting = připojování
+dme_identifying = dotaz na DME
+dme_reading = čtení
+dme_waiting = čekání na další pokus
+dme_rate = čtení, {1} za sekundu
+dme_rate_batched = čtení, {1} za sekundu, po skupinách
+path_gateway = brána auta
+path_most = spojení MOST
+car_data_not_granted = nepovoleno
+car_data_receiving = data přicházejí
+car_data_nothing = povoleno, zatím žádná data
+hint = OTOČIT: STRÁNKA    STISK: VYNULOVAT MAXIMA    BACK: ZAVŘÍT
+peaks_reset = Maxima vynulována
+
+# The phone's page (capability `companion`): the pages' names, a choice
+# there: at most 24 bytes, no comma.
+phone_engine = Motor
+phone_fuel_air = Palivo a vzduch
+phone_temperatures = Teploty
+phone_ignition = Zapalování
+phone_transmission = Pohon
+phone_more = Další
+phone_connection = Připojení
+phone_dpf = DPF
+
+# The phone's texts: 120 bytes each.
+phone_values_from = Zdroj hodnot: {1}
+phone_demo = Demo
+phone_dme = DME {1} Hz
+phone_car_data = Data z iDrive
+phone_searching = Hledání
+phone_connecting = Připojování
+phone_page = Stránka v autě
+phone_no_values = Zatím žádné hodnoty.
+phone_reset = Vynulovat maxima
+phone_value = {1}: {2}
+phone_top = {1}, max. {2}
+phone_dme_line = DME: {1}
+phone_gateway = Brána: {1}
+phone_none_found = nenalezena
+phone_problem = Poslední problém: {1}
+phone_car_data_line = Data z iDrive: {1}
+phone_nothing_yet = zatím nic
+phone_version = Verze: {1}
