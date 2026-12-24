@@ -9,7 +9,7 @@
 
 # The car's pages and the top bar.
 page_engine = MOTORE
-page_fuel_air = CARBURANTE & ARIA
+page_fuel_air = CARBURANTE E ARIA
 page_temperatures = TEMPERATURE
 page_ignition = ACCENSIONE
 page_transmission = TRASMISSIONE
@@ -28,14 +28,14 @@ status_connecting = CONNESSIONE
 rpm = GIRI
 speed = VELOCITÀ
 boost = TURBO
-boost_target = TURBO OBIETTIVO
+boost_target = TURBO TARGET
 manifold = COLLETTORE
 barometric = PRESSIONE ATM.
 lambda = LAMBDA
-lambda_target = LAMBDA OBIETTIVO
+lambda_target = LAMBDA TARGET
 timing = ANTICIPO
 rail = PRESSIONE RAIL
-fuel_supply = ALIMENTAZIONE
+fuel_supply = ALIM. CARBURANTE
 oil_pressure = PRESSIONE OLIO
 coolant = REFRIGERANTE
 oil = OLIO
@@ -74,11 +74,11 @@ gearbox_oil = OLIO CAMBIO
 fuel_type = CARBURANTE
 soot_load = CARICO FULIGGINE
 regeneration = RIGENERAZIONE
-pressure_drop = CADUTA PRESSIONE
+pressure_drop = PRESS. DIFF.
 filter_inlet = INGRESSO FILTRO
 filter_outlet = USCITA FILTRO
 regen_every = RIGEN. OGNI
-since_regen = DA RIGEN.
+since_regen = DA ULT. RIGEN.
 soot_mass = MASSA FULIGGINE
 ash = CENERE
 exhaust = SCARICO
@@ -93,8 +93,8 @@ shift_program = PROGRAMMA CAMBIO
 cylinder = CIL {1}
 
 # The particulate filter's regeneration.
-regen_off = SPENTA
-regen_on = ACCESA
+regen_off = NO
+regen_on = IN CORSO
 regen_passive = PASSIVA
 regen_active = ATTIVA
 
@@ -102,27 +102,27 @@ regen_active = ATTIVA
 peak = PICCO {1}
 max = MAX {1}
 corrections = CORREZIONI
-corrections_note = Le correzioni per cilindro vengono da un file di definizioni: vedi il README.
+corrections_note = Le correzioni per cilindro richiedono un file di definizioni: vedi il README.
 
 # TRANSMISSION: torque and power, the wheels, the drive.
-torque_power = COPPIA & POTENZA
+torque_power = COPPIA E POTENZA
 power = POTENZA
 power_unit = CV
 rpm_axis = x1000 GIRI/MIN
 dyno_at = {1} @ {2}
 dyno_max = MAX {1}  {2}
-dyno_empty = Le curve si riempiono mentre il motore gira.
+dyno_empty = Le curve si completano con il motore in marcia.
 drive = TRAZIONE
 front = ANTERIORE
 rear = POSTERIORE
 rear_wheel_drive = TRAZIONE POSTERIORE
-set_drivetrain = SCEGLILA NELLE IMPOSTAZIONI
+set_drivetrain = SCEGLI NELLE IMPOSTAZIONI
 clutch = FRIZIONE  {1}
 left = S
 right = D
 slip = SLITT. {1}
 tyre = GOMMA {1}
-no_wheel_speeds = NESSUNA VELOCITÀ RUOTE
+no_wheel_speeds = VELOCITÀ RUOTE NON DISPONIBILE
 transmission_note = Velocità ruote, olio cambio: dall'auto, se risponde. Ripartizione: da un file di definizioni, vedi il README.
 
 # CONNECTION: where the values come from.
@@ -149,26 +149,26 @@ source_auto = automatica (DME, poi dati iDrive)
 source_dme = DME per il motore, dati iDrive per il resto
 source_car_data = solo dati iDrive
 source_demo = demo
-dme_off = spenta
+dme_off = disattivata
 dme_searching = ricerca del gateway
 dme_connecting = connessione
-dme_identifying = interrogazione della DME
+dme_identifying = identificazione della DME
 dme_reading = lettura
 dme_waiting = nuovo tentativo a breve
 dme_rate = lettura, {1} al secondo
 dme_rate_batched = lettura, {1} al secondo, in blocco
 path_gateway = il gateway dell'auto
 path_most = il collegamento MOST
-car_data_not_granted = non concessi
+car_data_not_granted = non autorizzati
 car_data_receiving = in ricezione
-car_data_nothing = concessi, ancora nulla
+car_data_nothing = autorizzati, ancora nessun dato
 hint = RUOTA: PAGINA    PREMI: AZZERA PICCHI    BACK: CHIUDI
 peaks_reset = Picchi azzerati
 
 # The phone's page (capability `companion`): the pages' names, a choice
 # there: at most 24 bytes, no comma.
 phone_engine = Motore
-phone_fuel_air = Carburante & aria
+phone_fuel_air = Carburante e aria
 phone_temperatures = Temperature
 phone_ignition = Accensione
 phone_transmission = Trasmissione
@@ -183,7 +183,7 @@ phone_dme = DME {1} Hz
 phone_car_data = Dati iDrive
 phone_searching = Ricerca
 phone_connecting = Connessione
-phone_page = Pagina in auto
+phone_page = Pagina sull'auto
 phone_no_values = Ancora nessun valore.
 phone_reset = Azzera i picchi
 phone_value = {1}: {2}
@@ -193,5 +193,5 @@ phone_gateway = Gateway: {1}
 phone_none_found = nessuno trovato
 phone_problem = Ultimo problema: {1}
 phone_car_data_line = Dati iDrive: {1}
-phone_nothing_yet = ancora nulla
+phone_nothing_yet = ancora nessun dato
 phone_version = Versione: {1}
