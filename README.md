@@ -39,7 +39,7 @@ BMW AG; QNX is a trademark of BlackBerry Limited.
 This package requires bridge 1.25.
 
 **RPM and gear in HUD** is off by default. Select a matching display profile
-in Manager under **Settings → Display → HUD / KOMBI** (6WA, J29 or G30), then enable the setting while parked.
+in Manager under **Settings → Display → HUD / KOMBI** (6WA, 6WB, J29 or G30; 6WB needs a Manager newer than 0.54.3), then enable the setting while parked.
 Gauges supplies current engine speed and gear while its screen is active.
 Missing readings are omitted. Demo mode never feeds the HUD. A route or
 a direct cluster writer takes priority. The installation review includes
