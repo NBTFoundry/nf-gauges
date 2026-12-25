@@ -33,8 +33,13 @@ jobs:
           [[ "$sdk" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::release/sdk.ref is not a commit"; exit 1; }
           echo "sdk=$sdk" >>"$GITHUB_OUTPUT"
 
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   release:
-    needs: pins
+    needs: [pins, ci]
     uses: NBTFoundry/manager/.github/workflows/app-release.yml@c5be18ae47f2bb312098a3f72aeb886e836af800 # Manager 0.54.0, bridge 1.26
     permissions:
       contents: write

@@ -8,9 +8,10 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
+  workflow_call: # release.yml: nothing is signed when a test fails
 
 permissions:
   contents: read
@@ -51,6 +52,19 @@ jobs:
         run: make -C app -j"$(nproc)" host
       - if: matrix.kind == 'test'
         run: make -C app test check-static-init
+      # What the last release did still works: its own tests against this code
+      # (release/changed-tests.txt names what is meant to change).
+      - if: matrix.kind == 'test'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: NBTFoundry/sdk
+          ref: 84ec9d1d86e5d9ec1bac44776b7102a0a93cf258
+          path: gates
+          persist-credentials: false
+      - if: matrix.kind == 'test'
+        uses: ./gates/.github/actions/previous-tests
+        with:
+          path: app
       - if: matrix.kind == 'asan'
         run: make -C app -j"$(nproc)" test-asan
 
