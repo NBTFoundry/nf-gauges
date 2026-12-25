@@ -28,6 +28,17 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("NBT_GAUGES_APP", ROOT / "build/nbt-gauges-host"))
 
 
+def read_page(path):
+    """The phone page, as NBT Manager's worker reads it: until two reads agree. The
+    application rewrites it in place, so one read may catch it halfway."""
+    last = None
+    while True:
+        now = path.read_bytes()
+        if now == last:
+            return now.decode()
+        last = now
+
+
 def resize_windows(display, width, height):
     """Resizes every top-level window on `display` (the application's, under
     Xvfb without a window manager), as a desktop's window manager would;
@@ -359,9 +370,9 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"definitions: dme\.csv: 1 values")
         app.wait(r"dme: 12 5a30 answers: 46 50")
         deadline = time.monotonic() + 10
-        while "text\tBOOST TARGET: 0.80 bar\n" not in page.read_text():
+        while "text\tBOOST TARGET: 0.80 bar\n" not in read_page(page):
             if time.monotonic() > deadline:
-                raise AssertionError(page.read_text())
+                raise AssertionError(read_page(page))
             time.sleep(0.05)
         self.assertEqual(app.stop(), 0)
         # Read every cycle, in the batch.
@@ -391,9 +402,9 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"definitions: dme\.csv: 1 values")
         deadline = time.monotonic() + 10
         wanted = ("text\tBATTERY CHARGE: 82 %\ntext\tFUEL LEVEL: 41 l\ntext\tRANGE: 522 km\n",)
-        while not all(w in page.read_text() for w in wanted):
+        while not all(w in read_page(page) for w in wanted):
             if time.monotonic() > deadline:
-                raise AssertionError(page.read_text())
+                raise AssertionError(read_page(page))
             time.sleep(0.05)
         self.assertEqual(app.stop(), 0)
 
@@ -449,12 +460,12 @@ class GatewayTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         wanted = ("text\tGEAR: D3\n", "text\tDRIVE MODE: COMFORT\n", "text\tFRONT LEFT: 50 km/h\n",
                   "text\tREAR RIGHT: 55 km/h\n", "text\tSTEERING: -12")
-        while not all(w in page.read_text() for w in wanted):
+        while not all(w in read_page(page) for w in wanted):
             if time.monotonic() > deadline:
-                raise AssertionError(page.read_text())
+                raise AssertionError(read_page(page))
             time.sleep(0.05)
-        self.assertNotIn("TORQUE", page.read_text())
-        self.assertIn("text\tValues from: DME ", page.read_text())
+        self.assertNotIn("TORQUE", read_page(page))
+        self.assertIn("text\tValues from: DME ", read_page(page))
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         # The four speeds in one request each cycle.
@@ -503,9 +514,9 @@ class GatewayTest(unittest.TestCase):
 
     def wait_text(self, page, text, timeout=10.0):
         deadline = time.monotonic() + timeout
-        while text not in page.read_text():
+        while text not in read_page(page):
             if time.monotonic() > deadline:
-                raise AssertionError(f"{text!r} not in:\n{page.read_text()}")
+                raise AssertionError(f"{text!r} not in:\n{read_page(page)}")
             time.sleep(0.05)
 
     def test_built_in_gearbox_tells_m_and_s_from_d(self):
@@ -548,7 +559,7 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"dme: 18 4423: length 1, not 2: left out")
         app.wait(r"dme: 18 da12: length 1, not 2: left out")
         self.wait_text(page, "text\tGEAR: S3\n")
-        self.assertNotIn("GEARBOX OIL", page.read_text())
+        self.assertNotIn("GEARBOX OIL", read_page(page))
         time.sleep(1.0)
         self.assertEqual(app.stop(), 0)
         self.assertEqual(sum(1 for _, target, _ in gw.requests if target == 0x18), 3)
@@ -757,9 +768,9 @@ class GatewayTest(unittest.TestCase):
 
         def shows(text, timeout=10.0):
             deadline = time.monotonic() + timeout
-            while text not in page.read_text():
+            while text not in read_page(page):
                 if time.monotonic() > deadline:
-                    raise AssertionError(f"{text!r} not on the page:\n{page.read_text()}")
+                    raise AssertionError(f"{text!r} not on the page:\n{read_page(page)}")
                 time.sleep(0.05)
 
         def choose(sequence, name):
@@ -779,10 +790,10 @@ class GatewayTest(unittest.TestCase):
         app.wait(r"dme: 12 01 7c: not in the DME's answers: left out")
         # No catalyst temperature: the exhaust gas's in its place.
         shows("text\tEXHAUST: 450 \u00b0C")
-        self.assertNotIn("CATALYST", page.read_text())
+        self.assertNotIn("CATALYST", read_page(page))
         choose(1, "More")
         shows("text\tNOX: 200 ppm\n")
-        self.assertNotIn("EGR", page.read_text())  # 0x69 had nothing
+        self.assertNotIn("EGR", read_page(page))  # 0x69 had nothing
         choose(2, "Engine")
         shows("text\tTIMING: 5.5 \u00b0\n")  # the injection's, 0x5D
         shows("text\tBOOST: -0.24 bar")         # 75.1 kPa absolute, 99 outside
@@ -827,7 +838,7 @@ class GatewayTest(unittest.TestCase):
         # No charge air temperature: the gearbox's oil in its place.
         self.choose(2, "Temperatures")
         self.wait_text(page, "text\tGEARBOX OIL: 84 \u00b0C\n")
-        self.assertNotIn("CHARGE AIR", page.read_text())
+        self.assertNotIn("CHARGE AIR", read_page(page))
         time.sleep(0.5)
         self.assertEqual(app.stop(), 0)
         # The target every cycle, the others in turn.
@@ -860,9 +871,9 @@ class GatewayTest(unittest.TestCase):
 
         def shows(text, timeout=10.0):
             deadline = time.monotonic() + timeout
-            while text not in page.read_text():
+            while text not in read_page(page):
                 if time.monotonic() > deadline:
-                    raise AssertionError(f"{text!r} not on the page:\n{page.read_text()}")
+                    raise AssertionError(f"{text!r} not on the page:\n{read_page(page)}")
                 time.sleep(0.05)
 
         def choose(sequence, name):
@@ -883,7 +894,7 @@ class GatewayTest(unittest.TestCase):
         shows("text\tLAMBDA: 2.50\n")  # 0x8C's bank 1 sensor 1
         # No injection timing: the particulate filter's load in its place.
         shows("text\tSOOT LOAD: ")
-        self.assertNotIn("TIMING", page.read_text())
+        self.assertNotIn("TIMING", read_page(page))
         app.wait(r"ui: ENGINE's third gauge: SOOT LOAD")
         choose(2, "More")
         shows("text\tNOX: 150 ppm\n")  # once the sensor is ready
@@ -1017,7 +1028,7 @@ class PhonePageTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def page(self):
-        return self.page_path.read_text()
+        return read_page(self.page_path)
 
     def wait_page(self, text, timeout=10.0):
         deadline = time.monotonic() + timeout
