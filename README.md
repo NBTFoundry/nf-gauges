@@ -32,6 +32,8 @@ BMW AG; QNX is a trademark of BlackBerry Limited.
 
 - **Pages:** turn the controller or tilt it; on the touch screen, drag up or
   down, or tap the left or right third.
+- **Number keys 1-8** (NBT EVO): iDrive's own, a press runs the driver's favourite
+  (NBT Manager 0.57).
 - **Reset peaks** (and the torque/power curves): push the controller, or
   hold a finger on the screen.
 - **Close:** BACK, or swipe right across the screen.
