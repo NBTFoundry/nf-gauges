@@ -18,7 +18,7 @@ nbt_6.5_armv7
 --bridge-uses
 show,controller,runner
 --bridge-optional
-status,live-settings,car-data,files,diag,touch,companion,hud
+status,live-settings,car-data,files,diag,touch,companion,hud,number-keys
 --bridge-diag
 12:read,13:read,18:read,19:read,29:read
 --bridge-cds

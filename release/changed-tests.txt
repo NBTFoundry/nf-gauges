@@ -1,0 +1,3 @@
+# What a release meant to change, for ../sdk/tools/previous_tests.py:
+# <last release's tag> tests/<file>: <reason>
+v0.24.0 tests/test_package.py: the package also declares number-keys; every other check in it is unchanged
