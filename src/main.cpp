@@ -416,7 +416,8 @@ int main(int argc, char **argv) {
     if (!dme_stopped) {
         nbt::app::log_info("dme: still busy while closing; finishing exit");
         lifecycle.close_fds();
-        fflush(NULL);
+        // No fflush(NULL): the log is written line by line, and the head unit's
+        // C library (picolibc) reads through the null stream.
         _exit(result);
     }
     delete store;

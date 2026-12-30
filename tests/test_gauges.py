@@ -1099,6 +1099,15 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(gw.connections, 0)
 
 
+class HeadUnitLibraryTest(unittest.TestCase):
+    def test_nothing_flushes_the_null_stream(self):
+        # The desktop's C library takes fflush(NULL), the head unit's crashes on it: closing while
+        # the engine data was still read ended with SIGSEGV up to 0.26.0.
+        for path in sorted((ROOT / "src").rglob("*.cpp")):
+            code = re.sub(r"//.*", "", path.read_text())
+            self.assertNotRegex(code, r"fflush\(\s*(NULL|nullptr|0)\s*\)", path.name)
+
+
 @unittest.skipUnless(os.access(APP, os.X_OK), f"{APP} not built")
 @unittest.skipUnless(shutil.which("Xvfb"), "Xvfb not installed")
 class PhonePageTest(unittest.TestCase):
