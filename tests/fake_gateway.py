@@ -17,6 +17,10 @@ DA12 (its selector lever, shift program and oil temperature) unless `gearbox`
 (lever, program, degrees Celsius), an 8HP's codes, which a test may change
 while it runs, or "other": another gearbox's layouts (2 bytes, 1 byte, 1 byte). `dde`: the diagnostic index of a
 G31 525d's DDE 8, with its own identifiers' records (identifier -> bytes).
+`edc17`: an N57 335d's DDE 7 (index 0F1F70, issue 29): its standard values in
+mode 01, no fuel type, no filter, lambda in 0x24 alone with `lambda24` as its
+data; `hidden` identifiers it refuses alone (22) but takes in a defined one
+(2C 01). `transfer`: the transfer case's (19) diagnostic index.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -33,6 +37,7 @@ TESTER = 0xF4
 DME = 0x12
 DSC = 0x29  # answers one identifier with the four wheel speeds (made up for the tests)
 GEARBOX = 0x18
+TRANSFER_CASE = 0x19
 VIN = b"WBA8E1C50GK000042"
 
 
@@ -55,8 +60,10 @@ class Engine:
     """Standard values (PID -> data bytes) and DME-specific identifiers; a
     diesel adds its fuel type and particulate filter."""
 
-    def __init__(self, diesel=False, diesel01=False, diesel01b=False):
+    def __init__(self, diesel=False, diesel01=False, diesel01b=False, edc17=False):
         self.t0 = time.monotonic()
+        self.edc17 = edc17
+        self.lambda24 = bytes([0xFF, 0xFF, 0x21, 0x4A])  # idle: beyond the scale
         self.diesel = diesel
         self.diesel01 = diesel01
         self.diesel01b = diesel01b
@@ -64,6 +71,14 @@ class Engine:
     def standard(self):
         t = time.monotonic() - self.t0
         rpm = 2500 + 500 * math.sin(t)
+        if self.edc17:  # as its log has them, idling
+            return {
+                0x01: bytes(4), 0x04: bytes([0x38]), 0x05: bytes([0x7F]), 0x0B: bytes([0x6A]),
+                0x0C: bytes([0x0A, 0x9E]), 0x0D: bytes([0]), 0x0F: bytes([0x3D]),
+                0x10: bytes([0x06, 0xE9]), 0x11: bytes([0xD8]), 0x24: self.lambda24,
+                0x2C: bytes([0]), 0x33: bytes([0x65]), 0x3C: bytes([0x07, 0x78]),
+                0x42: bytes([0x36, 0x4C]), 0x46: bytes([0x32]), 0x49: bytes([0x25]),
+            }
         if self.diesel01b:
             # Its support bitmaps: 00 981b8013 20 8001a001 40 ccc00001 60
             # 00890141 80 21300000, exactly these PIDs.
@@ -155,8 +170,12 @@ class FakeGateway:
 
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
                  uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0,
-                 forget_after=None, wheels=False, gearbox=None, dde=None):
-        self.engine = Engine(diesel, diesel01, diesel01b)
+                 forget_after=None, wheels=False, gearbox=None, dde=None, edc17=False, hidden=None,
+                 transfer=None):
+        self.engine = Engine(diesel, diesel01, diesel01b, edc17)
+        self.edc17 = edc17
+        self.hidden = hidden or {}
+        self.transfer = transfer
         self.wheels = wheels
         self.gearbox = gearbox
         self.dde = dde
@@ -281,6 +300,8 @@ class FakeGateway:
                 if uds == b"\x22\xda\x12":
                     return b"\x62\xda\x12" + struct.pack(">H", oil + 48)
             return bytes([0x7F, uds[0], 0x31])
+        if target == TRANSFER_CASE and self.transfer:
+            return b"\x62\xf1\x50" + self.transfer if uds == b"\x22\xf1\x50" else bytes([0x7F, uds[0], 0x31])
         if target != DME:
             return None  # no such ECU in this car: nobody answers
         sid = uds[0]
@@ -294,7 +315,7 @@ class FakeGateway:
             if uds[1] == 0x01:
                 entries = uds[4:]
                 dynamic = [struct.unpack(">HBB", entries[i : i + 4]) for i in range(0, len(entries), 4)]
-                if any(self.record(src) is None for src, _, _ in dynamic):
+                if any(self.record(src) is None and src not in self.hidden for src, _, _ in dynamic):
                     return bytes([0x7F, 0x2C, 0x31])
                 self.dynamic[did] = dynamic
                 return b"\x6c\x01" + uds[2:4]
@@ -326,6 +347,8 @@ class FakeGateway:
         return standard.get(pid)
 
     def record(self, did):
+        if did == 0xF150 and self.edc17:
+            return b"\x0f\x1f\x70"
         if did == 0xF150:
             return b"\x0f\x1f\xe8" if self.dde is not None else b"\x00\x00\x2b\x01"
         if self.dde and did in self.dde:
@@ -343,7 +366,7 @@ class FakeGateway:
                     return None
             out = b""
             for src, pos, size in self.dynamic[did]:
-                rec = self.record(src) or b""
+                rec = self.record(src) or self.hidden.get(src, b"")
                 out += rec[pos - 1 : pos - 1 + size].ljust(size, b"\0")
             return out
         return None

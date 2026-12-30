@@ -126,7 +126,8 @@ void format_value(char *out, size_t size, int channel, float value, bool valid,
     // No "-0.0": a value that rounds to zero is shown as zero.
     const float scale = places == 0 ? 1.0f : places == 1 ? 10.0f : 100.0f;
     const float rounded = roundf(shown * scale) / scale;
-    snprintf(out, size, "%.*f", places, rounded == 0.0f ? 0.0 : static_cast<double>(rounded));
+    snprintf(out, size, "%.*f%s", places, rounded == 0.0f ? 0.0 : static_cast<double>(rounded),
+             channel == kLambda && value == kLambdaBeyond ? "+" : "");
 }
 
 } // namespace gauges

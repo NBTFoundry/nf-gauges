@@ -89,7 +89,7 @@ def xvfb():
 class App:
     """The application, its log (standard error) read by line."""
 
-    def __init__(self, env, args=(), pass_fds=(), diag_fd=None, page=None):
+    def __init__(self, env, args=(), pass_fds=(), diag_fd=None, page=None, hud_fd=None):
         full = {k: v for k, v in os.environ.items() if not k.startswith("NBT_")}
         full.update(env)
         command = [str(APP), *args]
@@ -97,6 +97,9 @@ class App:
             if diag_fd != 10:
                 command = ["bash", "-c", f'exec "$0" "$@" 10<&{diag_fd} {diag_fd}<&-', *command]
             pass_fds = (*pass_fds, diag_fd)
+        if hud_fd is not None:  # as descriptor 21
+            command = ["bash", "-c", f'exec "$0" "$@" 21<&{hud_fd} {hud_fd}<&-', *command]
+            pass_fds = (*pass_fds, hud_fd)
         if page is not None:  # the phone page's file as descriptor 11
             full["NBT_TEST_PAGE"] = str(page)
             command = ["bash", "-c", 'exec "$0" "$@" 11<>"$NBT_TEST_PAGE"', *command]
@@ -844,6 +847,95 @@ class GatewayTest(unittest.TestCase):
         # The target every cycle, the others in turn.
         asked = [uds for _, _, uds in gw.requests]
         self.assertGreater(asked.count(b"\x22\x42\xc8"), 2 * asked.count(b"\x22\x44\xbf"))
+
+    def test_a_diesel_known_by_its_index_and_lambda_beyond_its_scale(self):
+        # A 335d (issue 29): no fuel type, no filter values. Its index says
+        # diesel; its lambda (0x24) ends just below 2 and idles beyond that.
+        gw = self.gateway(uds_obd=False, edc17=True)
+        app, page = self.transmission(gw, mode=4, first="0")
+        app.wait(r"ui: a diesel: DPF in place of IGNITION")
+        self.wait_text(page, "text\tLAMBDA: 2.00+\n")
+        gw.engine.lambda24 = struct.pack(">HH", 40960, 0x1200)  # accelerating
+        self.wait_text(page, "text\tLAMBDA: 1.25\n")
+        gw.engine.lambda24 = struct.pack(">HH", 0x7FBD, 0)  # a cold sensor's 1.00
+        self.wait_text(page, "text\tLAMBDA: --\n")
+        # No timing: the third gauge is the oil's, not an empty TIMING.
+        self.assertNotIn("TIMING", read_page(page))
+        # Refused alone and in a defined identifier: left out.
+        app.wait(r"dme: 12 42c8: not in a defined identifier either \(2c 01 f380: request out of range\)")
+        app.wait(r"dme: 12 42c8 refused \(request out of range\): left out")
+        self.assertEqual(app.stop(), 0)
+        asked = [uds for _, _, uds in gw.requests]
+        self.assertEqual(asked.count(b"\x22\x42\xc8"), 1)
+        # Without the debug log, the transfer case is not asked.
+        self.assertFalse([1 for _, target, _ in gw.requests if target == 0x19])
+
+    def test_a_value_refused_alone_is_read_in_a_defined_identifier(self):
+        # The same DDE, giving its boost target and a file's value (made up)
+        # only through 2C 01 F38x: read that way, defined again once forgotten.
+        (self.files / "own.csv").write_text(
+            "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"
+            "rail,,,12,4A70,3,u16,10,1,0,,\n")
+        gw = self.gateway(uds_obd=False, edc17=True,
+                          hidden={0x42C8: struct.pack(">H", 19661),  # 1800 hPa absolute
+                                  0x4A70: b"\xaa\xaa" + struct.pack(">H", 3000)})
+        app, page = self.transmission(gw, mode=4, first="1")
+        app.wait(r"dme: 12 4a70: refused alone, read in a defined identifier \(f380\)")
+        app.wait(r"dme: 12 42c8: refused alone, read in a defined identifier \(f381\)")
+        self.wait_text(page, "text\tBOOST TARGET: 0.79 bar\n")  # less 101 kPa
+        self.wait_text(page, "text\tRAIL PRESSURE: 300 bar\n")
+        gw.dynamic = {}
+        app.wait(r"dme: 12 4a70: refused alone, read in a defined identifier \(f380\)")
+        gw.hidden[0x4A70] = b"\xaa\xaa" + struct.pack(">H", 5000)
+        self.wait_text(page, "RAIL PRESSURE: 500 bar")
+        self.assertEqual(app.stop(), 0)
+        # Cleared when it ends.
+        asked = [uds for _, _, uds in gw.requests]
+        self.assertEqual(asked[-2:], [b"\x2c\x03\xf3\x80", b"\x2c\x03\xf3\x81"])
+
+    def test_the_debug_log_names_the_transfer_case(self):
+        gw = self.gateway(uds_obd=False, edc17=True, transfer=b"\x0a\x0b\x0c")  # made up
+        app = self.start(gw, discover=False, debug_log="on")
+        app.wait(r"dme: transfer case \(19\) diagnostic index 0a 0b 0c")
+        self.assertEqual(app.stop(), 0)
+        # None in the car: the reading goes on.
+        gw = self.gateway(uds_obd=False, edc17=True)
+        app = self.start(gw, discover=False, debug_log="on")
+        app.wait(r"dme: transfer case \(19\) diagnostic index \(no answer\)")
+        app.wait(r"dme: reading")
+        app.wait(r"dme: 12 <- 01 0c 0b 0d 11 49 24 -> 41 0c")
+        self.assertEqual(app.stop(), 0)
+
+    def test_the_log_tells_why_the_hud_shows_nothing(self):
+        # NBT Manager without a display profile offers nothing; with one, the
+        # RPM goes out (the fake manager's side of NBT_HUD_FD).
+        gw = self.gateway(uds_obd=False, edc17=True)
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(ours.close)
+        os.set_blocking(theirs.fileno(), False)
+        app = App({"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+                   "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+                   "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_GAUGES_GATEWAY": f"127.0.0.1:{gw.port}",
+                   "NBT_SETTING_HUD": "on", "NBT_BRIDGE_CAPS": "show,hud",
+                   "NBT_HUD_FD": "21"}, hud_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        app.wait(r"hud: NBT Manager offers no display for RPM and gear \(features 0\)")
+
+        def offer():
+            now = int(time.monotonic() * 1000)
+            return struct.pack("<BBBBQI97x", 1, 5, 7, 0, now, 0)
+
+        done = threading.Event()
+        self.addCleanup(done.set)
+        threading.Thread(target=lambda: [ours.send(offer()) for _ in iter(lambda: done.wait(0.2), True)],
+                         daemon=True).start()
+        app.wait(r"hud: sending RPM and gear to NBT Manager \(features 7\)")
+        ours.settimeout(5)
+        frame = ours.recv(256)
+        self.assertEqual((frame[1], struct.unpack_from("<I", frame, 12)[0]), (2, 680))  # 0a 9e / 4, rounded
+        done.set()
+        self.assertEqual(app.stop(), 0)
 
     def test_an_unknown_dme_is_not_asked_a_dde_s_values(self):
         gw = self.gateway(uds_obd=False, diesel01b=True)

@@ -279,6 +279,16 @@ bool obd_no_value(uint8_t pid, const uint8_t *data, size_t size) {
     return ratio && size >= 2 && data[0] == 0xFF && data[1] == 0xFF;
 }
 
+ObdLambda obd_diesel_lambda(uint8_t pid, const uint8_t *data, size_t size, bool running) {
+    if (pid < 0x24 || pid > 0x2B || size < 4) {
+        return kLambdaRead;
+    }
+    if (!data[2] && !data[3]) {
+        return kLambdaNotReady;
+    }
+    return running && obd_no_value(pid, data, size) ? kLambdaAbove : kLambdaRead;
+}
+
 int obd_decode(uint8_t pid, const uint8_t *d, size_t size, ObdValue *out, int max) {
     const ObdPid *info = obd_find(pid);
     if (!info || size < info->size || max < 1) {

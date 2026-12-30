@@ -21,7 +21,8 @@ float to_display(int channel, float value, const Units &units);
 const char *unit_text(int channel, const Units &units);
 /* Decimals the value is shown with. */
 int decimals(int channel, const Units &units);
-/* The value as text in display units ("--" when invalid). */
+/* The value as text in display units ("--" when invalid, a "+" behind
+ * kLambdaBeyond). */
 void format_value(char *out, size_t size, int channel, float value, bool valid,
                   const Units &units);
 

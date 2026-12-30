@@ -52,6 +52,12 @@ int obd_channels(uint8_t pid, int *channels, int max);
 /* J1979's "no value": every bit set (engine off: speed 255 km/h, lambda 2.00). */
 bool obd_no_value(uint8_t pid, const uint8_t *data, size_t size);
 
+/* What a diesel's lambda in PIDs 0x24-0x2B is worth: a value; none, the
+ * sensor's voltage 0 (cold: ratio near 1); or every bit of the ratio set with
+ * the engine running, leaner than the 2 where the ratio ends. */
+enum ObdLambda { kLambdaRead, kLambdaNotReady, kLambdaAbove };
+ObdLambda obd_diesel_lambda(uint8_t pid, const uint8_t *data, size_t size, bool running);
+
 /* Support bitmaps: `base` is 0x00, 0x20, ...; `bits` the 4 data bytes. */
 void obd_support_set(uint8_t *supported /* 256 bits */, uint8_t base, const uint8_t *bits);
 bool obd_supported(const uint8_t *supported, uint8_t pid);

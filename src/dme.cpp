@@ -24,6 +24,8 @@ const char kKnownGateway[] = "169.254.21.3";
 enum {
     kMaxItems = 96, // the standard values a DME may give and a definition file's
     kDynamicDid = 0xF300,
+    kBlockDid = 0xF380, // and up: one value each that 22 alone refuses
+    kMaxBlockTries = 3,
     kRequestTimeoutMs = 500,
     kMinCycleMs = 40, // at most 25 fast cycles a second
     kMaxMisses = 3,   // another ECU's unanswered reads before its value is left out (a
@@ -31,6 +33,7 @@ enum {
     kFirstHoldMs = 15000, // a slow value's hold until a turn was timed
 };
 
+const uint8_t kTransferCase = 0x19;
 const float kStandardAtmosphere = 101.325f;
 // Tester addresses tried in turn when the gateway refuses ours (control 0x40).
 const uint8_t kTesters[] = {0xF4, 0xF5, 0xF1};
@@ -47,6 +50,8 @@ struct Item {
     bool dead;
     bool seen;   // answered at least once (logged)
     bool useful; // a standard value: gave a channel no PID before it gives
+    int block;   // its own defined identifier (0: kBlockDid), or -1: read as it is
+    int tries;   // that identifier's definitions in a row without a read
     int misses;  // unanswered reads in a row (ECUs other than the DME; a
                  // PID left out of mode 01 answers)
 };
@@ -253,8 +258,8 @@ public:
                bool *stop, bool *enabled, bool *debug, uint32_t *generation, DmeStatus *status)
         : store_(store), diag_(diag), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
           debug_(debug), generation_(generation), status_(status), tester_index_(0),
-          item_count_(0), batch_total_(0), batch_limit_(0), baro_(kStandardAtmosphere),
-          reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
+          item_count_(0), block_count_(0), batch_total_(0), batch_limit_(0), diesel_(false),
+          rpm_(0), baro_(kStandardAtmosphere), reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
           hold_ms_(Store::kStaleMs) {
         memset(def_channel_, 0, sizeof(def_channel_));
         memset(batches_, 0, sizeof(batches_));
@@ -462,7 +467,8 @@ public:
             def_channel_[defs_.defs[i].channel] = true;
         }
         memset(standard_channel_, 0, sizeof(standard_channel_));
-        outlet_sensor_ = false;
+        outlet_sensor_ = diesel_ = false;
+        rpm_ = 0;
         if (manager_) {
             state(DmeStatus::kConnecting);
             update([](DmeStatus *s) {
@@ -479,6 +485,7 @@ public:
         const bool ok = identify() && plan() && poll();
         clear_batches(true);
         batch_total_ = 0;
+        clear_blocks();
         link_.close();
         store_->drop(kDme);
         if (!ok && !stopping()) {
@@ -631,6 +638,12 @@ private:
                 nbt::app::log_info("dme: a DDE whose own boost target and filter values are known");
             }
             outlet_sensor_ = dde_outlet_sensor(record, n);
+            // Its index says diesel, also without a fuel type (PID 51) or a
+            // particulate filter (an N57's, issue 29).
+            if (dde_known(record, n)) {
+                diesel_ = true;
+                store_->set(kFuelType, 4, kDme, now_ms());
+            }
         }
         nbt::app::log_info("dme: diagnostic index %s", text);
         update([&](DmeStatus *s) { snprintf(s->index, sizeof(s->index), "%s", text); });
@@ -758,13 +771,13 @@ private:
         it.def = def;
         it.size = size;
         it.fast = fast;
-        it.batch = -1;
+        it.batch = it.block = -1;
         it.batched = it.dead = it.seen = it.useful = false;
-        it.misses = 0;
+        it.misses = it.tries = 0;
     }
 
     bool plan() {
-        item_count_ = 0;
+        item_count_ = block_count_ = 0;
         owners_.clear();
         update([](DmeStatus *s) { s->defined_ok = s->defined_failed = 0; });
         uint8_t pids[kMaxItems];
@@ -828,7 +841,30 @@ private:
         }
         plan_batches(now);
         log_plan();
+        note_transfer_case();
         return true;
+    }
+
+    // For the debug log: the transfer case's diagnostic index, which tells
+    // its variant and whether the way to the car reaches it. Nothing else is
+    // read there without a definition file.
+    void note_transfer_case() {
+        if (!debug() || !wanted()) {
+            return;
+        }
+        uint8_t record[512], nrc = 0;
+        size_t n = 0;
+        char text[112];
+        const HsfzLink::Result r = read(kTransferCase, 0xF150, record, &n, &nrc);
+        if (r == HsfzLink::kOk && !nrc) {
+            hex(text, sizeof(text), record, n);
+        } else {
+            snprintf(text, sizeof(text), "(%s)",
+                     r == HsfzLink::kOk        ? uds_nrc_text(nrc)
+                     : r == HsfzLink::kTimeout ? "no answer"
+                                               : error());
+        }
+        nbt::app::log_info("dme: transfer case (%02x) diagnostic index %s", kTransferCase, text);
     }
 
     // After the first reading: a standard value whose answer gave nothing of
@@ -885,7 +921,7 @@ private:
         for (int i = 0; i < item_count_; ++i) {
             Item &it = items_[i];
             it.batch = -1;
-            if (it.fast && !it.dead && it.ecu == kDmeAddress && !(mode01_ && it.pid)) {
+            if (it.fast && !it.dead && it.block < 0 && it.ecu == kDmeAddress && !(mode01_ && it.pid)) {
                 sizes[n] = it.size;
                 index[n++] = i;
             }
@@ -999,10 +1035,13 @@ private:
     }
 
     void clear_batch(int b, bool allow_stopping = false) {
+        clear_defined(batch_did(b), allow_stopping);
+    }
+
+    void clear_defined(uint16_t did, bool allow_stopping) {
         if (!manager_ && !link_.is_open()) {
             return;
         }
-        const uint16_t did = batch_did(b);
         const uint8_t req[4] = {0x2C, 0x03, static_cast<uint8_t>(did >> 8),
                                 static_cast<uint8_t>(did)};
         uint8_t answer[64];
@@ -1020,6 +1059,83 @@ private:
         }
         for (int i = 0; i < item_count_; ++i) {
             items_[i].batched = false;
+        }
+    }
+
+    static uint16_t block_did(int block) {
+        return static_cast<uint16_t>(kBlockDid + block);
+    }
+
+    // A definition's identifier the DME refuses to read as it is (22): BMW's
+    // DDEs also give their measurements through a defined identifier (2C 01,
+    // then 22 F3xx). True once the DME took the definition; the value is read
+    // that way from then on.
+    bool open_block(Item &it) {
+        if (it.ecu != kDmeAddress || it.def < 0 || it.tries >= kMaxBlockTries) {
+            return false;
+        }
+        const int block = it.block >= 0 ? it.block : block_count_;
+        const uint16_t did = block_did(block);
+        const uint8_t req[8] = {0x2C, 0x01, static_cast<uint8_t>(did >> 8), static_cast<uint8_t>(did),
+                                static_cast<uint8_t>(it.did >> 8), static_cast<uint8_t>(it.did),
+                                defs_.defs[it.def].pos, it.size};
+        clear_defined(did, false);
+        uint8_t answer[512];
+        size_t n = 0;
+        const HsfzLink::Result r = ask(kDmeAddress, req, sizeof(req), answer, &n);
+        uint8_t service = 0, nrc = 0;
+        const bool negative = r == HsfzLink::kOk && uds_negative(answer, n, &service, &nrc);
+        char name[8];
+        if (r != HsfzLink::kOk || negative || n < 2 || answer[0] != 0x6C) {
+            nbt::app::log_info("dme: %02x %s: not in a defined identifier either (2c 01 %04x: %s)", it.ecu,
+                               item_name(it, name), did,
+                               r == HsfzLink::kTimeout ? "no answer"
+                               : r != HsfzLink::kOk    ? error()
+                               : negative              ? uds_nrc_text(nrc)
+                                                       : "unexpected answer");
+            return false;
+        }
+        if (it.block < 0) {
+            it.block = block_count_++;
+        }
+        ++it.tries;
+        nbt::app::log_info("dme: %02x %s: refused alone, read in a defined identifier (%04x)", it.ecu,
+                           item_name(it, name), did);
+        return true;
+    }
+
+    void clear_blocks() {
+        for (int b = 0; b < block_count_; ++b) {
+            clear_defined(block_did(b), true);
+        }
+        block_count_ = 0;
+    }
+
+    // A value in its own defined identifier: exactly its bytes. One the DME
+    // no longer has is defined again, a few times.
+    HsfzLink::Result read_block(Item &it, uint64_t now) {
+        uint8_t record[512], nrc = 0;
+        size_t n = 0;
+        const HsfzLink::Result r = read(it.ecu, block_did(it.block), record, &n, &nrc);
+        if (r != HsfzLink::kOk || nrc == 0x21 || nrc == 0x22) {
+            return r;
+        }
+        if (!nrc && n == it.size) {
+            it.tries = 0;
+            store_item(it, record, n, true, now);
+        } else if (!open_block(it)) {
+            leave_out(it, nrc ? nrc : 0x10);
+        }
+        return r;
+    }
+
+    void leave_out(Item &it, uint8_t nrc) {
+        it.dead = true;
+        char name[8];
+        nbt::app::log_info("dme: %02x %s refused (%s): left out", it.ecu, item_name(it, name),
+                           uds_nrc_text(nrc));
+        if (from_file(it)) {
+            update([](DmeStatus *s) { ++s->defined_failed; });
         }
     }
 
@@ -1042,6 +1158,19 @@ private:
             }
         }
         k = owners_.keep(pid, v, mine);
+        // A diesel's lambda from a reply that ends just below 2: leaner than
+        // that at idle and off the throttle (car, issue 29), and 1.00 with a
+        // sensor voltage of 0 while the sensor is cold.
+        const ObdLambda lambda = diesel_ ? obd_diesel_lambda(pid, data, size, rpm_ > 0) : kLambdaRead;
+        if (lambda == kLambdaNotReady) {
+            return k;
+        }
+        if (lambda == kLambdaAbove) {
+            if (k) {
+                put(kLambda, kLambdaBeyond, now);
+            }
+            return k;
+        }
         // Every bit set is "no value" (car, engine off: speed 255 km/h, lambda
         // target 2.00): left out, so the car's own speed shows.
         if (obd_no_value(pid, data, size)) {
@@ -1076,6 +1205,10 @@ private:
     void put(int channel, float value, uint64_t now) {
         if (channel == kBaro) {
             baro_ = value;
+        } else if (channel == kRpm) {
+            rpm_ = value;
+        } else if (channel == kFuelType) {
+            diesel_ = diesel_ || diesel_fuel(static_cast<int>(value + 0.5f));
         }
         store_->set(channel, value, kDme, now, hold_ms_);
         if (channel == kMap && !def_channel_[kBoost]) {
@@ -1168,6 +1301,9 @@ private:
     // Reads one identifier and gives its record to every item reading it.
     HsfzLink::Result read_items(int first, uint64_t now) {
         Item &head = items_[first];
+        if (head.block >= 0) {
+            return read_block(head, now);
+        }
         uint8_t record[512], nrc = 0;
         size_t n = 0;
         const HsfzLink::Result r = mode01_ && head.pid
@@ -1179,7 +1315,7 @@ private:
         bool logged = false;
         for (int i = first; i < item_count_; ++i) {
             Item &it = items_[i];
-            if (it.dead || it.batched || it.ecu != head.ecu || it.did != head.did) {
+            if (it.dead || it.batched || it.block >= 0 || it.ecu != head.ecu || it.did != head.did) {
                 continue;
             }
             it.misses = 0;
@@ -1187,12 +1323,8 @@ private:
                 continue; // busy or not now: next time
             }
             if (nrc) {
-                it.dead = true;
-                char name[8];
-                nbt::app::log_info("dme: %02x %s refused (%s): left out", it.ecu,
-                                   item_name(it, name), uds_nrc_text(nrc));
-                if (from_file(it)) {
-                    update([](DmeStatus *s) { ++s->defined_failed; });
+                if (nrc != 0x31 || !open_block(it)) {
+                    leave_out(it, nrc);
                 }
                 continue;
             }
@@ -1428,11 +1560,15 @@ private:
         return true;
     }
 
-    // Whether item i is the first live, unbatched item reading its identifier.
+    // Whether item i is the first live, unbatched item reading its identifier
+    // (one in its own defined identifier always is).
     bool first_of(int i) const {
+        if (items_[i].block >= 0) {
+            return true;
+        }
         for (int j = 0; j < i; ++j) {
             const Item &a = items_[j];
-            if (!a.dead && !a.batched && a.ecu == items_[i].ecu && a.did == items_[i].did) {
+            if (!a.dead && !a.batched && a.block < 0 && a.ecu == items_[i].ecu && a.did == items_[i].did) {
                 return false;
             }
         }
@@ -1474,6 +1610,7 @@ private:
     ObdOwners owners_;      // which standard value gives each channel
     Item items_[kMaxItems];
     int item_count_;
+    int block_count_; // values with a defined identifier of their own
     struct Batch {
         int count, bytes;  // values, record bytes
         bool defined;      // the DME has it: read every cycle
@@ -1483,7 +1620,8 @@ private:
     Batch batches_[kDmeMaxBatches];
     int batch_total_;
     size_t batch_limit_; // the request length the batches were planned for (0: any)
-    float baro_, reference_torque_;
+    bool diesel_; // the index's or the fuel type's word
+    float rpm_, baro_, reference_torque_;
     unsigned slow_next_;
     uint64_t slow_turn_ms_; // when the slow values' last turn ended; 0: none yet
     uint32_t slow_hold_ms_; // how long a slow value stays current: two turns and a second

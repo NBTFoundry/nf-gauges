@@ -939,6 +939,7 @@ void test_wheels() {
     CHECK(definitions_add_dde(set, b58, 3) == 0 && definitions_add_dde(set, g31, 2) == 0 && !set->count);
     CHECK(dde_outlet_sensor(g31, 3) && !dde_outlet_sensor(f10, 3) && !dde_outlet_sensor(b58, 3));
     CHECK(definitions_add_dde(set, f10, 3) == 4);
+    CHECK(dde_known(f10, 3) && dde_known(g31, 3) && !dde_known(b58, 3) && !dde_known(g31, 2));
     memset(set, 0, sizeof(*set));
     const char own_target[] = "boost_target_abs,,,12,4AB0,1,u16,1,256,0,,\n";
     CHECK(definitions_parse(set, "dde.csv", own_target, sizeof(own_target) - 1) == 1);
@@ -1399,6 +1400,29 @@ void test_phone_page() {
     CHECK(!strcmp(channel_name(kNox), "NOX") && !strcmp(unit_text(kNox, metric), "ppm"));
 }
 
+static void test_diesel_lambda() {
+    // A 335d's PID 0x24 (issue 29): idling, accelerating, its sensor cold.
+    const uint8_t idle[] = {0xFF, 0xFF, 0x21, 0x4A}, pull[] = {0xA0, 0x00, 0x12, 0x00};
+    const uint8_t cold[] = {0x7F, 0xBD, 0x00, 0x00}, off[] = {0xFF, 0xFF, 0x00, 0x00};
+    CHECK(obd_diesel_lambda(0x24, idle, 4, true) == kLambdaAbove);
+    CHECK(obd_diesel_lambda(0x24, idle, 4, false) == kLambdaRead); // then "no value"
+    CHECK(obd_diesel_lambda(0x24, pull, 4, true) == kLambdaRead);
+    CHECK(obd_diesel_lambda(0x24, cold, 4, true) == kLambdaNotReady);
+    CHECK(obd_diesel_lambda(0x24, off, 4, true) == kLambdaNotReady);
+    CHECK(obd_diesel_lambda(0x34, idle, 4, true) == kLambdaRead); // a current, not a voltage
+    CHECK(obd_diesel_lambda(0x24, idle, 2, true) == kLambdaRead);
+    char text[16];
+    const Units lambda = {false, false}, afr = {false, true};
+    format_value(text, sizeof(text), kLambda, kLambdaBeyond, true, lambda);
+    CHECK(!strcmp(text, "2.00+"));
+    format_value(text, sizeof(text), kLambda, kLambdaBeyond, true, afr);
+    CHECK(!strcmp(text, "29.4+"));
+    format_value(text, sizeof(text), kLambda, 2.0f, true, lambda);
+    CHECK(!strcmp(text, "2.00"));
+    format_value(text, sizeof(text), kLambda, kLambdaBeyond, false, lambda);
+    CHECK(!strcmp(text, "--"));
+}
+
 static void test_hud() {
     HeadUp hud;
     int sockets[2];
@@ -1431,6 +1455,7 @@ static void test_hud() {
 }
 
 int main() {
+    test_diesel_lambda();
     test_hud();
     test_hsfz_frames();
     test_hsfz_ident();

@@ -386,6 +386,10 @@ int definitions_add_dde(DefinitionSet *set, const uint8_t *index, size_t size) {
     return added;
 }
 
+bool dde_known(const uint8_t *index, size_t size) {
+    return find_dde(index, size) != NULL;
+}
+
 bool dde_outlet_sensor(const uint8_t *index, size_t size) {
     const DdeIndex *dde = find_dde(index, size);
     return dde && dde->outlet_sensor;

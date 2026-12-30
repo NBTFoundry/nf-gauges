@@ -46,6 +46,7 @@ unit's own link? The CONNECTION page shows it.
 | C8b | Still on TRANSMISSION, foot on the brake: the selector from **D** to the left (**S**), tap **+** (**M**), back to **D** | Within a second or two GEAR shows S1, M1, D1, as the cluster. Without the gearbox's values (log: `dme: 18 da27 ... left out`), S1 in Sport and D1 otherwise |
 | C8c | Still on TRANSMISSION, engine warm | GEARBOX OIL shows a temperature that rises slowly while driving. Without it, the log says why (`dme: 18 da12 ...`) |
 | C8d | A diesel, engine warm: FUEL & AIR, then DPF, then TEMPERATURES | BOOST TARGET follows BOOST when accelerating; FILTER INLET and OUTLET show temperatures, SINCE REGEN and REGEN EVERY kilometres; GEARBOX OIL where CHARGE AIR has no value |
+| C8e | A diesel: ENGINE at idle, then accelerating; turn to the fourth page | Lambda on a dial from 1 to 10: **2.00+** or a value above 2 at idle, a value below 2 under load; the fourth page is **DPF** |
 | C9 | Settings › **Drivetrain: xdrive** (then back to **auto**) | The front shaft and axle appear on the car; DRIVE shows FRONT/REAR `--` without a definition file |
 | C10 | Turn through all seven pages, BACK | Each page draws without flicker; BACK closes Gauges |
 
@@ -60,7 +61,7 @@ unit's own link? The CONNECTION page shows it.
 - Photos: CONNECTION (B2), DPF if shown (B5), TRANSMISSION steering left (C7);
   the status in B3; the gear letters in B7 and C8b.
 - The log before switching off: phone › **gauges** › **Show log** › Share
-  (the `dme:` and `ui:` lines). If it stayed SEARCHING: Car › Manage ›
+  (the `dme:`, `ui:` and `hud:` lines; with the debug log on, `dme: transfer case`). If it stayed SEARCHING: Car › Manage ›
   **iDrive log** too.
 
 ## Going back

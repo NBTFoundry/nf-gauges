@@ -129,6 +129,10 @@ enum Channel {
 
 enum { kCylinders = 8, kCustomChannels = kCustomLast - kCustom1 + 1 };
 
+/* kLambda leaner than the 2 where PIDs 0x24-0x2B end: shown "2.00+". Between
+ * two steps of what the other PIDs give (1/8192, 1/32768). */
+const float kLambdaBeyond = 2.00005f;
+
 /* kDpfRegen's values. */
 enum { kRegenOff = 0, kRegenOn = 1, kRegenPassive = 2, kRegenActive = 3 };
 /* A state channel's text ("OFF", "ACTIVE", ...). */

@@ -44,6 +44,7 @@ This package requires bridge 1.25.
 in Manager under **Settings → Display → HUD / KOMBI** (G30 on a G-series car, also with the 6WB cluster;
 6WB needs Manager 0.55.0 or later), then enable the setting while parked.
 Gauges supplies current engine speed and gear while its screen is active.
+The app's log (`hud:`) says when Manager offers no display.
 Missing readings are omitted. Demo mode never feeds the HUD. A route or
 a direct cluster writer takes priority. The installation review includes
 **send car commands** for the display request. The app receives no raw
@@ -103,7 +104,12 @@ session and leaves gaps when readings are missing.
   DME has them. A DDE 7 or 8 (known by its diagnostic index) also gives its
   own boost target (`42C8`), DPF inlet temperature (`44EF`), distance since
   the last regeneration (`44BF`) and between them (`44C7`), and on a DDE 8 the
-  third exhaust sensor is the DPF's outlet. TEMPERATURES shows the gearbox's
+  third exhaust sensor is the DPF's outlet. That index also says diesel: the
+  DPF page and lambda from 1 to 10 without a fuel type (`01 51`) or a filter.
+  A DDE with only the narrow lambda (`01 24`) shows **2.00+** when leaner than
+  2, where that reply ends, and none while its sensor is cold. A DDE value or
+  a definition file's that the DME refuses alone (`22`) is tried once through a
+  defined identifier (`2C 01 F380` and up). TEMPERATURES shows the gearbox's
   oil in place of CHARGE AIR when no charge air temperature comes. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
   gives them) when it answers. From an 8HP gearbox (`18`, `DA27` the
   selector lever, `4423` the shift program, in turn): GEAR shows **M** in
