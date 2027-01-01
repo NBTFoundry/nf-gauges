@@ -23,6 +23,7 @@ import time
 import unittest
 
 from fake_gateway import FakeGateway
+from slow_disk import Heartbeat, slow_rename
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("NBT_GAUGES_APP", ROOT / "build/nbt-gauges-host"))
@@ -1145,13 +1146,14 @@ class PhonePageTest(unittest.TestCase):
         (self.tmp / "events.new").write_text("".join(self.lines))
         os.rename(self.tmp / "events.new", self.events)
 
-    def start(self, companion=True):
+    def start(self, companion=True, extra=None, args=(), fds=()):
         env = {"NBT_LAUNCH": "user", "NBT_SETTING_SOURCE": "demo", "DISPLAY": self.display,
                "LIBGL_ALWAYS_SOFTWARE": "1", "NBT_DATA_DIR": str(self.data),
                "NBT_BRIDGE_CAPS": "show,companion" if companion else "show"}
         if companion:  # as the host gives it to a package that declares it
             env.update({"NBT_COMPANION_FD": "11", "NBT_COMPANION_EVENTS": str(self.events)})
-        app = App(env, page=self.page_path)
+        env.update(extra or {})
+        app = App(env, args, fds, page=self.page_path)
         self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
         return app
 
@@ -1183,6 +1185,19 @@ class PhonePageTest(unittest.TestCase):
         time.sleep(1.2)
         self.assertIn("Page on the car\tConnection\t", self.page())
         self.assertEqual(app.stop(), 0, app.seen[-20:])
+
+    def test_a_page_turned_on_a_slow_disk_keeps_gauges_open(self):
+        beat = Heartbeat(self.tmp)
+        app = self.start(extra=slow_rename(self.tmp, 3500), args=beat.args, fds=beat.fds)
+        beat.started()
+        app.wait(r"phone page on")
+        self.wait_page("title\tGauges\n")
+        self.tap("page", "Temperatures")
+        self.wait_page("Page on the car\tTemperatures\t")
+        self.assertEqual((self.data / "page").read_text().strip(), "2")
+        self.assertEqual(app.stop(), 0, app.seen[-20:])
+        beat.join(5)
+        self.assertLess(beat.longest, 2.0)
 
     def test_no_page_without_the_capability(self):
         app = self.start(companion=False)

@@ -116,7 +116,10 @@ int load_choice(const char *data_dir, const char *name, int count) {
     return valid && value >= 0 && value < count ? value : 0;
 }
 
-void save_choice(const char *data_dir, const char *name, int value) {
+// The heartbeat goes on while a slow disk takes its time: a page turned then ended Gauges.
+void save_choice(const nbt::app::Lifecycle &lifecycle, const char *name, int value) {
+    const nbt::app::Lifecycle::Beat beat(lifecycle);
+    const char *data_dir = lifecycle.data_dir();
     char path[600], temp[608];
     if (!data_dir || !*data_dir ||
         snprintf(path, sizeof(path), "%s/%s", data_dir, name) >= static_cast<int>(sizeof(path))) {
@@ -298,18 +301,18 @@ int main(int argc, char **argv) {
         const gauges::PhonePage::Action tapped = phone.next(ui.diesel(), &phone_page);
         if (tapped == gauges::PhonePage::kShowPage && phone_page != ui.page()) {
             ui.show_page(phone_page);
-            save_choice(data_dir, "page", ui.page());
+            save_choice(lifecycle, "page", ui.page());
         } else if (tapped == gauges::PhonePage::kResetPeaks) {
             in.reset = true;
         }
         if (in.turn) {
             ui.turn(in.turn);
-            save_choice(data_dir, "page", ui.page());
+            save_choice(lifecycle, "page", ui.page());
         }
         if (in.graph >= 0 && in.graph != graph) {
             graph = in.graph;
             ui.show_torque_history(graph != 0);
-            save_choice(data_dir, "graph", graph);
+            save_choice(lifecycle, "graph", graph);
         }
         const uint64_t now = nbt::app::monotonic_ms();
         if (in.reset) {
