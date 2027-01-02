@@ -737,32 +737,34 @@ void test_units() {
 }
 
 // iDrive's oil temperature reads higher than the engine's own (issue 29): its
-// peak goes once the engine gives one, and its later ones do not count.
-void test_oil_peak() {
+// peak goes once the engine gives one, and its later ones do not count. The same
+// for the coolant: every temperature has a sensor or model per source.
+void test_temperature_peak(int channel) {
     Store *s = new Store;
-    s->set(kOil, 98, kCarData, 1000);
-    s->set(kOil, 100, kCarData, 1100);
-    CHECK(s->get(kOil).max == 100 && s->get(kOil).min == 98);
-    s->set(kOil, 85, kDme, 1200);
-    s->set(kOil, 87, kDme, 1300);
-    CHECK(s->get(kOil).value == 87 && s->get(kOil).max == 87 && s->get(kOil).min == 85);
+    s->set(channel, 98, kCarData, 1000);
+    s->set(channel, 100, kCarData, 1100);
+    CHECK(s->get(channel).max == 100 && s->get(channel).min == 98);
+    s->set(channel, 85, kDme, 1200);
+    s->set(channel, 87, kDme, 1300);
+    CHECK(s->get(channel).value == 87 && s->get(channel).max == 87 && s->get(channel).min == 85);
     const uint64_t stale = 1300 + Store::kStaleMs + 1;
-    s->set(kOil, 102, kCarData, stale);
-    CHECK(s->get(kOil).value == 102 && s->get(kOil).max == 87);
+    s->set(channel, 102, kCarData, stale);
+    CHECK(s->get(channel).value == 102 && s->get(channel).max == 87);
     s->reset_peaks(); // as shown
-    s->set(kOil, 104, kCarData, stale + 1);
-    CHECK(s->get(kOil).max == 104 && s->get(kOil).min == 102);
-    s->set(kOil, 88, kDme, stale + 2);
-    CHECK(s->get(kOil).max == 88);
+    s->set(channel, 104, kCarData, stale + 1);
+    CHECK(s->get(channel).max == 104 && s->get(channel).min == 102);
+    s->set(channel, 88, kDme, stale + 2);
+    CHECK(s->get(channel).max == 88);
     s->drop(kDme); // without the engine's, iDrive's again
-    s->set(kOil, 101, kCarData, stale + 3);
-    s->set(kOil, 103, kCarData, stale + 4);
-    CHECK(s->get(kOil).value == 103 && s->get(kOil).max == 103 && s->get(kOil).min == 101);
+    s->set(channel, 101, kCarData, stale + 3);
+    s->set(channel, 103, kCarData, stale + 4);
+    CHECK(s->get(channel).value == 103 && s->get(channel).max == 103 && s->get(channel).min == 101);
     delete s;
 }
 
 void test_store() {
-    test_oil_peak();
+    test_temperature_peak(kOil);
+    test_temperature_peak(kCoolant);
     Store *s = new Store;
     Sample all[kChannelCount];
     s->set(kRpm, 800, kCarData, 1000);

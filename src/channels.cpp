@@ -174,9 +174,10 @@ void clear_custom() {
     memset(g_custom, 0, sizeof(g_custom));
 }
 
-Store::Store() : oil_peak_source_(kNoSource) {
+Store::Store() {
     pthread_mutex_init(&mutex_, NULL);
     memset(samples_, 0, sizeof(samples_));
+    memset(peak_source_, kNoSource, sizeof(peak_source_));
 }
 
 Store::~Store() {
@@ -191,16 +192,15 @@ void Store::set(int channel, float value, Source source, uint64_t now_ms, uint32
     Sample &s = samples_[channel];
     const bool higher_is_current = s.source > source && fresh(s, now_ms);
     if (!higher_is_current) {
-        // The oil's peaks are its best source's alone: iDrive's reads higher
-        // than the engine's own (issue 29).
-        bool restart = !s.valid, counts = true;
-        if (channel == kOil) {
-            restart = restart || source > oil_peak_source_;
-            counts = restart || source == oil_peak_source_;
-            oil_peak_source_ = restart ? static_cast<uint8_t>(source) : oil_peak_source_;
-        }
+        // Each source of a temperature has its own sensor or model, and iDrive's
+        // oil reads higher than the engine's own (issue 29): the peaks are the
+        // best source's alone. Any other value is the same one from both.
+        const bool apart = channel_info(channel).quantity == kQTemperature;
+        const bool restart = !s.valid || (apart && source > peak_source_[channel]);
+        const bool counts = !apart || source == peak_source_[channel];
         if (restart) {
             s.min = s.max = value;
+            peak_source_[channel] = static_cast<uint8_t>(source);
         } else if (counts) {
             if (value < s.min) {
                 s.min = value;
@@ -229,8 +229,8 @@ void Store::reset_peaks() {
     pthread_mutex_lock(&mutex_);
     for (int c = 0; c < kChannelCount; ++c) {
         samples_[c].min = samples_[c].max = samples_[c].value;
+        peak_source_[c] = samples_[c].source;
     }
-    oil_peak_source_ = samples_[kOil].source;
     pthread_mutex_unlock(&mutex_);
 }
 

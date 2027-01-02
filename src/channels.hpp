@@ -216,7 +216,7 @@ private:
     Store &operator=(const Store &);
     mutable pthread_mutex_t mutex_;
     Sample samples_[kChannelCount];
-    uint8_t oil_peak_source_; // whose kOil's min and max are
+    uint8_t peak_source_[kChannelCount]; // the one min and max began with
 };
 
 /* The MORE page's channels: the definition files' own first, then the
