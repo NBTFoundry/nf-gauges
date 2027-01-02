@@ -635,6 +635,7 @@ private:
         } else {
             hex(text, sizeof(text), record, n);
             // Not in def_channel_: a standard value goes first (plan()).
+            definitions_add_dde_oil(&defs_, record, n);
             if (definitions_add_dde(&defs_, record, n) > 0) {
                 nbt::app::log_info("dme: a DDE whose own boost target and filter values are known");
             }

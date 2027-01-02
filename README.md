@@ -103,7 +103,9 @@ session and leaves gaps when readings are missing.
   of the catalyst), EGR, NOx (once its sensor is warm) and the DPF when the
   DME has them. A DDE 7 or 8 (known by its diagnostic index) also gives its
   own boost target (`42C8`), DPF inlet temperature (`44EF`), distance since
-  the last regeneration (`44BF`) and between them (`44C7`), and on a DDE 8 the
+  the last regeneration (`44BF`) and between them (`44C7`), its engine oil
+  temperature (`4517`; `428E` on a DDE 8) when no standard value does, in
+  place of iDrive's, and on a DDE 8 the
   third exhaust sensor is the DPF's outlet. That index also says diesel: the
   DPF page and lambda from 1 to 10 without a fuel type (`01 51`) or a filter.
   A DDE with only the narrow lambda (`01 24`) shows **2.00+** when leaner than

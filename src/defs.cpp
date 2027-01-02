@@ -305,6 +305,11 @@ const BuiltIn kDde[] = {
     {kDpfSince, 0x12, 0x44BF, 1, 4, 4, false, false, 1000.0f, 0.0f, 0.0f, 99999.0f, false},
     {kDpfAvgDistance, 0x12, 0x44C7, 1, 2, 2, false, false, 1.0f, 0.0f, 1.0f, 9999.0f, false},
 };
+// Their engine oil temperature (STAT_MOTOROEL_TEMPERATUR_WERT, 1/100 degree
+// - 100; in D83BX7C0 another identifier and scale), where the standard values
+// have none: iDrive's is the instrument's, 100 when the oil has 85 (issue 29).
+const BuiltIn kDdeOil = {kOil, 0x12, 0x4517, 1, 2, 2, false, false, 100.0f, -100.0f, -50.0f, 200.0f, false};
+const BuiltIn kD83Oil = {kOil, 0x12, 0x428E, 1, 2, 2, false, false, 184.606f, -100.0f, -50.0f, 200.0f, false};
 // Their diagnostic indexes (F150), and whether the third exhaust gas sensor is
 // the one before the SCR catalyst, after the filter (D83BX7C0: TOxiCatUs,
 // TPFltUs, UCatUsT, in the gas's order).
@@ -374,6 +379,11 @@ int definitions_add_built_in(DefinitionSet *set) {
     const int gearbox = add_group(set, kGearbox, static_cast<int>(sizeof(kGearbox) / sizeof(kGearbox[0])));
     return wheels + gearbox +
            add_group(set, kGearboxOil, static_cast<int>(sizeof(kGearboxOil) / sizeof(kGearboxOil[0])));
+}
+
+int definitions_add_dde_oil(DefinitionSet *set, const uint8_t *index, size_t size) {
+    const DdeIndex *dde = find_dde(index, size);
+    return dde ? add_group(set, dde->outlet_sensor ? &kD83Oil : &kDdeOil, 1) : 0;
 }
 
 int definitions_add_dde(DefinitionSet *set, const uint8_t *index, size_t size) {

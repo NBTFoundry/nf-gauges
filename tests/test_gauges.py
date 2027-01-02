@@ -945,6 +945,82 @@ class GatewayTest(unittest.TestCase):
         asked = [uds for _, _, uds in gw.requests]
         self.assertEqual(asked.count(b"\x2c\x01\xf3\x03\x42\xc8\x01\x02\x44\xef\x01\x02\x44\xbf\x01\x04\x44\xc7\x01\x02"), 1)
 
+    def through_most_tunnel(self, gw):
+        """Gauges reading `gw` through NBT Manager's MOST tunnel (the DME alone, 16 bytes a request):
+        the application, the requests it makes, and the manager's end."""
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        asked = []
+
+        def manager():
+            while True:
+                try:
+                    data = ours.recv(2048)
+                except OSError:
+                    return
+                if not data:
+                    return
+                ecu, uds = data[1], data[6:]
+                asked.append((ecu, uds))
+                answer = gw.answer(ecu, uds) if ecu == 0x12 and len(uds) <= 16 else None
+                ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([0 if answer else 3, 2]) + (answer or b""))
+
+        threading.Thread(target=manager, daemon=True).start()
+        app = App({"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+                   "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+                   "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}, diag_fd=theirs.fileno())
+        theirs.close()
+        self.addCleanup(lambda: app.proc.poll() is None and app.proc.kill())
+        return app, asked, ours
+
+    def test_a_dde_s_own_oil_temperature_in_place_of_idrive_s(self):
+        # A 335d (issue 29): no standard oil temperature, iDrive's reads high.
+        gw = self.gateway(uds_obd=False, edc17=True, hidden={0x4517: b"\x00\x00"})  # no reading yet
+        app, page = self.transmission(gw, mode=4, first="2")
+        (self.tmp / "cds" / "nbt-bridge1-cds-engine.temperature").write_text('1 {"engine":90,"oil":100}\n')
+        app.wait(r"dme: 12 4517: refused alone, read in a defined identifier \(f303\)")
+        self.wait_text(page, "text\tOIL: 100 \u00b0C\n")
+        gw.hidden[0x4517] = struct.pack(">H", 18500)
+        self.wait_text(page, "text\tOIL: 85 \u00b0C\n")
+        # Its own stays: iDrive's does not come back between two readings.
+        for _ in range(40):
+            self.assertIn("text\tOIL: 85 \u00b0C\n", read_page(page))
+            time.sleep(0.05)
+        self.assertEqual(app.stop(), 0)
+
+    def test_idrive_s_oil_temperature_stays_when_the_dde_refuses_its_own(self):
+        gw = self.gateway(uds_obd=False, edc17=True)
+        app, page = self.transmission(gw, mode=4, first="2")
+        (self.tmp / "cds" / "nbt-bridge1-cds-engine.temperature").write_text('1 {"engine":90,"oil":100}\n')
+        app.wait(r"dme: 12 4517 refused \(request out of range\): left out")
+        self.wait_text(page, "text\tOIL: 100 \u00b0C\n")
+        self.assertEqual(app.stop(), 0)
+
+    def test_a_dde_8_s_own_oil_temperature(self):
+        # Another identifier and scale than a DDE 7's, read alone.
+        gw = self.gateway(uds_obd=False, diesel01b=True, dde={0x428E: struct.pack(">H", 35075)})
+        app, page = self.transmission(gw, mode=4, first="2")
+        app.wait(r"dme: 12 428e answers: 89 03")
+        self.wait_text(page, "text\tOIL: 90 \u00b0C\n")
+        self.assertEqual(app.stop(), 0)
+        self.assertNotIn(b"\x22\x45\x17", [uds for _, _, uds in gw.requests])
+
+    def test_the_oil_temperature_is_one_of_three_values_through_the_tunnel(self):
+        # A DDE that holds one definition: the oil, the boost target and the
+        # filter's inlet stay, the distances are left out.
+        records = {0x4517: struct.pack(">H", 18500), 0x42C8: struct.pack(">H", 19661), 0x44EF: struct.pack(">H", 10550),
+                   0x44BF: struct.pack(">I", 212000), 0x44C7: struct.pack(">H", 431)}
+        gw = self.gateway(uds_obd=False, edc17=True, hidden=records, adds=False)
+        app, asked, ours = self.through_most_tunnel(gw)
+        app.wait(r"dme: f303: another length: defined again")
+        app.wait(r"dme: 12 44bf refused")
+        app.wait(r"dme: 12 44c7 refused")
+        app.wait(r"dme: 12 4517 answers: 48 44")
+        app.wait(r"dme: 12 42c8 answers: 4c cd")
+        app.wait(r"dme: 12 44ef answers: 29 36")
+        self.assertEqual(app.stop(), 0)
+        ours.close()
+        self.assertTrue(all(len(uds) <= 16 for _, uds in asked))
+
     def test_a_dde_s_values_through_the_managers_most_tunnel(self):
         # The 335d's own way (issue 29): 16 bytes a request, three values. All
         # four on a DDE that adds to its identifier; else the fourth is left out.
@@ -953,28 +1029,7 @@ class GatewayTest(unittest.TestCase):
         for adds in (True, False):
             with self.subTest(adds=adds):
                 gw = self.gateway(uds_obd=False, edc17=True, hidden=records, adds=adds)
-                ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
-                asked = []
-
-                def manager(ours=ours, gw=gw, asked=asked):
-                    while True:
-                        try:
-                            data = ours.recv(2048)
-                        except OSError:
-                            return
-                        if not data:
-                            return
-                        ecu, uds = data[1], data[6:]
-                        asked.append((ecu, uds))
-                        answer = gw.answer(ecu, uds) if ecu == 0x12 and len(uds) <= 16 else None
-                        ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([0 if answer else 3, 2]) + (answer or b""))
-
-                threading.Thread(target=manager, daemon=True).start()
-                app = App({"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
-                           "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
-                           "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}, diag_fd=theirs.fileno())
-                theirs.close()
-                self.addCleanup(lambda app=app: app.proc.poll() is None and app.proc.kill())
+                app, asked, ours = self.through_most_tunnel(gw)
                 app.wait(r"dme: NBT Manager answers through the MOST link")
                 if not adds:
                     app.wait(r"dme: f303: another length: defined again")

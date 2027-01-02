@@ -736,7 +736,33 @@ void test_units() {
     CHECK(!strcmp(unit_text(kRange, metric), "km"));
 }
 
+// iDrive's oil temperature reads higher than the engine's own (issue 29): its
+// peak goes once the engine gives one, and its later ones do not count.
+void test_oil_peak() {
+    Store *s = new Store;
+    s->set(kOil, 98, kCarData, 1000);
+    s->set(kOil, 100, kCarData, 1100);
+    CHECK(s->get(kOil).max == 100 && s->get(kOil).min == 98);
+    s->set(kOil, 85, kDme, 1200);
+    s->set(kOil, 87, kDme, 1300);
+    CHECK(s->get(kOil).value == 87 && s->get(kOil).max == 87 && s->get(kOil).min == 85);
+    const uint64_t stale = 1300 + Store::kStaleMs + 1;
+    s->set(kOil, 102, kCarData, stale);
+    CHECK(s->get(kOil).value == 102 && s->get(kOil).max == 87);
+    s->reset_peaks(); // as shown
+    s->set(kOil, 104, kCarData, stale + 1);
+    CHECK(s->get(kOil).max == 104 && s->get(kOil).min == 102);
+    s->set(kOil, 88, kDme, stale + 2);
+    CHECK(s->get(kOil).max == 88);
+    s->drop(kDme); // without the engine's, iDrive's again
+    s->set(kOil, 101, kCarData, stale + 3);
+    s->set(kOil, 103, kCarData, stale + 4);
+    CHECK(s->get(kOil).value == 103 && s->get(kOil).max == 103 && s->get(kOil).min == 101);
+    delete s;
+}
+
 void test_store() {
+    test_oil_peak();
     Store *s = new Store;
     Sample all[kChannelCount];
     s->set(kRpm, 800, kCarData, 1000);
@@ -956,6 +982,21 @@ void test_wheels() {
     CHECK(definition_value(set->defs[2], since, 4, &g) && fabsf(g - 212.4f) < 0.01f);
     CHECK(definition_value(set->defs[3], between, 2, &g) && g == 431);
     CHECK(!definition_value(set->defs[3], off, 2, &g)); // none yet
+    // Their oil temperature: a DDE 7's and a DDE 8's own identifier and scale.
+    memset(set, 0, sizeof(*set));
+    CHECK(definitions_add_dde_oil(set, b58, 3) == 0 && definitions_add_dde_oil(set, f10, 2) == 0 && !set->count);
+    const uint8_t oil7[] = {0x48, 0x44}, oil8[] = {0x89, 0x03};
+    CHECK(definitions_add_dde_oil(set, f10, 3) == 1 && set->defs[0].did == 0x4517 && set->defs[0].channel == kOil);
+    CHECK(definition_value(set->defs[0], oil7, 2, &g) && fabsf(g - 85.0f) < 0.01f);
+    CHECK(!definition_value(set->defs[0], off, 2, &g)); // none: iDrive's stays
+    CHECK(definitions_add_dde(set, f10, 3) == 4 && definitions_add_dde_oil(set, f10, 3) == 0);
+    memset(set, 0, sizeof(*set));
+    CHECK(definitions_add_dde_oil(set, g31, 3) == 1 && set->defs[0].did == 0x428E);
+    CHECK(definition_value(set->defs[0], oil8, 2, &g) && fabsf(g - 90.0f) < 0.01f);
+    memset(set, 0, sizeof(*set));
+    const char engine_oil[] = "oil,,,12,4AB1,1,u16,1,10,0,,\n";
+    CHECK(definitions_parse(set, "dde.csv", engine_oil, sizeof(engine_oil) - 1) == 1);
+    CHECK(definitions_add_dde_oil(set, f10, 3) == 0 && set->count == 1);
     // A file's shift program: the gearbox's two left out, the wheels and oil added.
     memset(set, 0, sizeof(*set));
     const char gearbox[] = "shift_program,,,18,4423,1,u16,1,1,0,,\n";

@@ -75,6 +75,9 @@ int definitions_add_built_in(DefinitionSet *set);
  * temperature, the distance since its last regeneration and the average one
  * between them; nothing for another. Each is left out when a file gives it. */
 int definitions_add_dde(DefinitionSet *set, const uint8_t *index, size_t size);
+/* The same DDE's engine oil temperature. Added before the others: of the
+ * three values a DDE may hold through the MOST tunnel, one is this. */
+int definitions_add_dde_oil(DefinitionSet *set, const uint8_t *index, size_t size);
 /* Whether that index is one of those DDEs: the engine is a diesel. */
 bool dde_known(const uint8_t *index, size_t size);
 /* Whether that DDE's third exhaust gas sensor (OBD 78) is the one after the
