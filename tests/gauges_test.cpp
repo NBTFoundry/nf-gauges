@@ -1015,7 +1015,8 @@ void test_transmission() {
     CHECK(gearbox_letter(0, 2) == 'D' && gearbox_letter(3, 0) == 'D');      // D, sport program
     CHECK(gearbox_letter(5, 0) == 'M' && gearbox_letter(4, 0) == 'M');      // M+, M- tapped
     CHECK(gearbox_letter(6, 3) == 'S' && gearbox_letter(6, 8) == 'M');      // XS, STEPTR
-    CHECK(gearbox_letter(7, 2) == 'M');                                     // M
+    // A G01 (B47, 8HP) gives 7 in the gate, with program 0 in M and 2 in S.
+    CHECK(gearbox_letter(7, 0) == 'M' && gearbox_letter(7, 2) == 'S');
     CHECK(!gearbox_letter(6, 1) && !gearbox_letter(6, 0x0F));               // E, ACC: unknown
     CHECK(!gearbox_letter(1, 0) && !gearbox_letter(2, 0));                  // R, N
     CHECK(!gearbox_letter(0x0A, 0) && !gearbox_letter(0xFF, 0));            // pushed, invalid

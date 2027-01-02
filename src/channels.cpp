@@ -362,7 +362,7 @@ char gearbox_letter(float lever, float program) {
     const bool known = p >= 0 && p <= 0x0F;
     // The selector lever 0xDA27 (TAB_WAEHLHEBELSTELLUNG): 0 NA (in its
     // middle, as in D), 1 R, 2 N, 3 D, 4 M-, 5 M+, 6 M/S (the gate; an F36
-    // gives it in both), 7 M, 0x0A-0x0E pushed.
+    // gives it in both), 7 M (a G01's B47 gives it in both too), 0x0A-0x0E pushed.
     switch (static_cast<int>(roundf(lever))) {
     case 0:
     case 3:
@@ -372,7 +372,7 @@ char gearbox_letter(float lever, float program) {
     case 6:
         return sport ? 'S' : manual ? 'M' : 0;
     case 7:
-        return known ? 'M' : 0;
+        return sport ? 'S' : known ? 'M' : 0;
     default:
         return 0;
     }

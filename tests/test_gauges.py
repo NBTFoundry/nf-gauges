@@ -543,6 +543,17 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(set(gearbox), {b"\x22\xda\x27", b"\x22\x44\x23", b"\x22\xda\x12"})
         self.assertLess(len(gearbox), sum(1 for _, _, uds in gw.requests if uds == b"\x22\xf3\x00"))
 
+    def test_sport_program_is_s_with_the_lever_at_m(self):
+        # A G01's lever says 7 (M) in the whole M/S gate: the program tells S, which was shown as M.
+        gw = self.gateway(gearbox=(7, 2, 84))
+        app, page = self.transmission(gw, mode=0)
+        self.wait_text(page, "text\tGEAR: S3\n")
+        gw.gearbox = (7, 0, 84)
+        self.wait_text(page, "text\tGEAR: M3\n")
+        gw.gearbox = (0, 0, 84)
+        self.wait_text(page, "text\tGEAR: D3\n")
+        self.assertEqual(app.stop(), 0)
+
     def test_built_in_gearbox_oil(self):
         # An 8HP's oil temperature (DA12, less 48), followed as it warms up; an
         # owner's own line takes its place, the lever and program stay.

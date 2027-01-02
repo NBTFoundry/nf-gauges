@@ -182,7 +182,7 @@ boost_target_abs,,,12,XXXX,1,u16,1,100,0,,
   four built-in wheel speeds (DSC `DBE4`).
 - `gear_lever` and `shift_program`: either replaces both built-in gearbox
   values (`DA27`, `4423`). Codes as an 8HP gives them: lever 4-6 (M-, M+,
-  M/S gate) or 7 (M), program 2 or 3 (S, XS) for S, 0 or 8 (XE, STEPTR) for
+  M/S gate) or 7 (M), with program 2 or 3 (S, XS) S, with 0 or 8 (XE, STEPTR)
   M; lever 0 or 3 for D.
 - `gearbox_temp`: GEARBOX OIL on TRANSMISSION, in place of the built-in one
   (`DA12`).
