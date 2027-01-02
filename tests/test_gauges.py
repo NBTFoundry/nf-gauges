@@ -874,7 +874,7 @@ class GatewayTest(unittest.TestCase):
         # No timing: the third gauge is the oil's, not an empty TIMING.
         self.assertNotIn("TIMING", read_page(page))
         # Refused alone and in a defined identifier: left out.
-        app.wait(r"dme: 12 42c8: not in a defined identifier either \(2c 01 f380: request out of range\)")
+        app.wait(r"dme: 12 42c8: not in a defined identifier either \(2c 01 f303: request out of range\)")
         app.wait(r"dme: 12 42c8 refused \(request out of range\): left out")
         self.assertEqual(app.stop(), 0)
         asked = [uds for _, _, uds in gw.requests]
@@ -884,7 +884,7 @@ class GatewayTest(unittest.TestCase):
 
     def test_a_value_refused_alone_is_read_in_a_defined_identifier(self):
         # The same DDE, giving its boost target and a file's value (made up)
-        # only through 2C 01 F38x: read that way, defined again once forgotten.
+        # only through 2C 01 F303: read that way, defined again once forgotten.
         (self.files / "own.csv").write_text(
             "id,label,unit,ecu,did,pos,type,mul,div,add,min,max\n"
             "rail,,,12,4A70,3,u16,10,1,0,,\n")
@@ -892,18 +892,83 @@ class GatewayTest(unittest.TestCase):
                           hidden={0x42C8: struct.pack(">H", 19661),  # 1800 hPa absolute
                                   0x4A70: b"\xaa\xaa" + struct.pack(">H", 3000)})
         app, page = self.transmission(gw, mode=4, first="1")
-        app.wait(r"dme: 12 4a70: refused alone, read in a defined identifier \(f380\)")
-        app.wait(r"dme: 12 42c8: refused alone, read in a defined identifier \(f381\)")
+        app.wait(r"dme: 12 4a70: refused alone, read in a defined identifier \(f303\)")
+        app.wait(r"dme: 12 42c8: refused alone, read in a defined identifier \(f303\)")
+        # The others this DDE has not leave these two.
+        app.wait(r"dme: 12 44c7 refused \(request out of range\): left out")
         self.wait_text(page, "text\tBOOST TARGET: 0.79 bar\n")  # less 101 kPa
         self.wait_text(page, "text\tRAIL PRESSURE: 300 bar\n")
         gw.dynamic = {}
-        app.wait(r"dme: 12 4a70: refused alone, read in a defined identifier \(f380\)")
+        app.wait(r"dme: f303: request out of range: defined again")
         gw.hidden[0x4A70] = b"\xaa\xaa" + struct.pack(">H", 5000)
         self.wait_text(page, "RAIL PRESSURE: 500 bar")
         self.assertEqual(app.stop(), 0)
-        # Cleared when it ends.
         asked = [uds for _, _, uds in gw.requests]
-        self.assertEqual(asked[-2:], [b"\x2c\x03\xf3\x80", b"\x2c\x03\xf3\x81"])
+        # Cleared when it ends; no other identifier was ever tried.
+        self.assertEqual(asked[-1], b"\x2c\x03\xf3\x03")
+        self.assertEqual({uds[2:4] for uds in asked if uds[0] == 0x2C}, {b"\xf3\x03"})
+        # Both values in one read.
+        self.assertIn(b"\x22\xf3\x03", asked)
+
+    def test_a_dde_that_holds_one_definition_at_a_time(self):
+        # It does not add to an identifier it has: all of them in one request.
+        records = {0x42C8: struct.pack(">H", 19661), 0x44EF: struct.pack(">H", 10550),
+                   0x44BF: struct.pack(">I", 212000), 0x44C7: struct.pack(">H", 431)}
+        gw = self.gateway(uds_obd=False, edc17=True, hidden=records, adds=False)
+        app, page = self.transmission(gw, mode=4, first="1")
+        app.wait(r"dme: f303: another length: defined again")
+        self.wait_text(page, "text\tBOOST TARGET: 0.79 bar\n")
+        self.choose(3, "DPF")
+        self.wait_text(page, "text\tSINCE REGEN: 212 km\n")
+        self.wait_text(page, "text\tREGEN EVERY: 431 km\n")
+        self.assertEqual(app.stop(), 0)
+        asked = [uds for _, _, uds in gw.requests]
+        self.assertEqual(asked.count(b"\x2c\x01\xf3\x03\x42\xc8\x01\x02\x44\xef\x01\x02\x44\xbf\x01\x04\x44\xc7\x01\x02"), 1)
+
+    def test_a_dde_s_values_through_the_managers_most_tunnel(self):
+        # The 335d's own way (issue 29): 16 bytes a request, three values. All
+        # four on a DDE that adds to its identifier; else the fourth is left out.
+        records = {0x42C8: struct.pack(">H", 19661), 0x44EF: struct.pack(">H", 10550),
+                   0x44BF: struct.pack(">I", 212000), 0x44C7: struct.pack(">H", 431)}
+        for adds in (True, False):
+            with self.subTest(adds=adds):
+                gw = self.gateway(uds_obd=False, edc17=True, hidden=records, adds=adds)
+                ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+                asked = []
+
+                def manager(ours=ours, gw=gw, asked=asked):
+                    while True:
+                        try:
+                            data = ours.recv(2048)
+                        except OSError:
+                            return
+                        if not data:
+                            return
+                        ecu, uds = data[1], data[6:]
+                        asked.append((ecu, uds))
+                        answer = gw.answer(ecu, uds) if ecu == 0x12 and len(uds) <= 16 else None
+                        ours.send(b"\x81" + bytes([ecu]) + data[2:4] + bytes([0 if answer else 3, 2]) + (answer or b""))
+
+                threading.Thread(target=manager, daemon=True).start()
+                app = App({"NBT_LAUNCH": "user", "DISPLAY": self.display, "LIBGL_ALWAYS_SOFTWARE": "1",
+                           "NBT_DATA_DIR": str(self.data), "NBT_FILES_DIR": str(self.files),
+                           "NBT_GAUGES_KNOWN_GATEWAY": "", "NBT_DIAG_FD": "10"}, diag_fd=theirs.fileno())
+                theirs.close()
+                self.addCleanup(lambda app=app: app.proc.poll() is None and app.proc.kill())
+                app.wait(r"dme: NBT Manager answers through the MOST link")
+                if not adds:
+                    app.wait(r"dme: f303: another length: defined again")
+                    app.wait(r"dme: 12 44c7 refused")
+                app.wait(r"dme: 12 42c8 answers: 4c cd")
+                app.wait(r"dme: 12 44ef answers: 29 36")
+                app.wait(r"dme: 12 44bf answers: 00 03 3c 20")
+                if adds:
+                    app.wait(r"dme: 12 44c7 answers: 01 af")
+                time.sleep(1.0)
+                self.assertEqual(app.stop(), 0)
+                ours.close()
+                self.assertTrue(all(len(uds) <= 16 for _, uds in asked))
+                self.assertGreater(asked.count((0x12, b"\x22\xf3\x03")), 5)
 
     def test_the_debug_log_names_the_transfer_case(self):
         gw = self.gateway(uds_obd=False, edc17=True, transfer=b"\x0a\x0b\x0c")  # made up

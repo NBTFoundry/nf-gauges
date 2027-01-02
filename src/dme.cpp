@@ -24,7 +24,8 @@ const char kKnownGateway[] = "169.254.21.3";
 enum {
     kMaxItems = 96, // the standard values a DME may give and a definition file's
     kDynamicDid = 0xF300,
-    kBlockDid = 0xF380, // and up: one value each that 22 alone refuses
+    kBlockDid = 0xF303,  // the values 22 alone refuses: the one identifier BMW's DDE files define
+    kMaxBlockItems = 16, // in it
     kMaxBlockTries = 3,
     kRequestTimeoutMs = 500,
     kMinCycleMs = 40, // at most 25 fast cycles a second
@@ -50,8 +51,7 @@ struct Item {
     bool dead;
     bool seen;   // answered at least once (logged)
     bool useful; // a standard value: gave a channel no PID before it gives
-    int block;   // its own defined identifier (0: kBlockDid), or -1: read as it is
-    int tries;   // that identifier's definitions in a row without a read
+    int block;   // its first byte in kBlockDid's record, or -1: read as it is
     int misses;  // unanswered reads in a row (ECUs other than the DME; a
                  // PID left out of mode 01 answers)
 };
@@ -258,7 +258,8 @@ public:
                bool *stop, bool *enabled, bool *debug, uint32_t *generation, DmeStatus *status)
         : store_(store), diag_(diag), mutex_(mutex), wake_(wake), stop_(stop), enabled_(enabled),
           debug_(debug), generation_(generation), status_(status), tester_index_(0),
-          item_count_(0), block_count_(0), batch_total_(0), batch_limit_(0), diesel_(false),
+          item_count_(0), block_count_(0), block_bytes_(0), block_tries_(0), block_full_(false),
+          batch_total_(0), batch_limit_(0), diesel_(false),
           rpm_(0), baro_(kStandardAtmosphere), reference_torque_(0), slow_next_(0), slow_turn_ms_(0), slow_hold_ms_(kFirstHoldMs),
           hold_ms_(Store::kStaleMs) {
         memset(def_channel_, 0, sizeof(def_channel_));
@@ -773,11 +774,12 @@ private:
         it.fast = fast;
         it.batch = it.block = -1;
         it.batched = it.dead = it.seen = it.useful = false;
-        it.misses = it.tries = 0;
+        it.misses = 0;
     }
 
     bool plan() {
-        item_count_ = block_count_ = 0;
+        item_count_ = block_count_ = block_bytes_ = block_tries_ = 0;
+        block_full_ = false;
         owners_.clear();
         update([](DmeStatus *s) { s->defined_ok = s->defined_failed = 0; });
         uint8_t pids[kMaxItems];
@@ -909,7 +911,8 @@ private:
     }
 
     static uint16_t batch_did(int b) {
-        return static_cast<uint16_t>(kDynamicDid + b);
+        const int did = kDynamicDid + b;
+        return static_cast<uint16_t>(did < kBlockDid ? did : did + 1);
     }
 
     // The DME's fast values in dynamically defined identifiers, each
@@ -1062,69 +1065,116 @@ private:
         }
     }
 
-    static uint16_t block_did(int block) {
-        return static_cast<uint16_t>(kBlockDid + block);
+    // `2C 01 F303` with the values of `items`; false when the DME did not take it.
+    bool define_block(const int *items, int count, const char **why) {
+        uint8_t req[4 + 4 * kMaxBlockItems] = {0x2C, 0x01, kBlockDid >> 8, kBlockDid & 0xFF};
+        size_t len = 4;
+        for (int i = 0; i < count; ++i) {
+            const Item &it = items_[items[i]];
+            req[len++] = static_cast<uint8_t>(it.did >> 8);
+            req[len++] = static_cast<uint8_t>(it.did);
+            req[len++] = defs_.defs[it.def].pos;
+            req[len++] = it.size;
+        }
+        uint8_t answer[512];
+        size_t n = 0;
+        const HsfzLink::Result r = ask(kDmeAddress, req, len, answer, &n);
+        uint8_t service = 0, nrc = 0;
+        const bool negative = r == HsfzLink::kOk && uds_negative(answer, n, &service, &nrc);
+        *why = r == HsfzLink::kTimeout ? "no answer"
+               : r != HsfzLink::kOk    ? error()
+               : negative              ? uds_nrc_text(nrc)
+                                       : "unexpected answer";
+        return r == HsfzLink::kOk && !negative && n >= 2 && answer[0] == 0x6C;
     }
 
     // A definition's identifier the DME refuses to read as it is (22): BMW's
-    // DDEs also give their measurements through a defined identifier (2C 01,
-    // then 22 F3xx). True once the DME took the definition; the value is read
-    // that way from then on.
+    // DDEs give their measurements through the defined identifier F303, and
+    // refuse any other (car, issue 29). Each value is added to it alone, so
+    // that one the DME does not have leaves the others. True once it is in.
     bool open_block(Item &it) {
-        if (it.ecu != kDmeAddress || it.def < 0 || it.tries >= kMaxBlockTries) {
+        if (it.ecu != kDmeAddress || it.def < 0 || block_count_ == kMaxBlockItems || block_full_) {
             return false;
         }
-        const int block = it.block >= 0 ? it.block : block_count_;
-        const uint16_t did = block_did(block);
-        const uint8_t req[8] = {0x2C, 0x01, static_cast<uint8_t>(did >> 8), static_cast<uint8_t>(did),
-                                static_cast<uint8_t>(it.did >> 8), static_cast<uint8_t>(it.did),
-                                defs_.defs[it.def].pos, it.size};
-        clear_defined(did, false);
-        uint8_t answer[512];
-        size_t n = 0;
-        const HsfzLink::Result r = ask(kDmeAddress, req, sizeof(req), answer, &n);
-        uint8_t service = 0, nrc = 0;
-        const bool negative = r == HsfzLink::kOk && uds_negative(answer, n, &service, &nrc);
+        if (!block_count_) {
+            clear_defined(kBlockDid, false);
+        }
+        const int index = static_cast<int>(&it - items_);
+        const char *why = "";
         char name[8];
-        if (r != HsfzLink::kOk || negative || n < 2 || answer[0] != 0x6C) {
+        if (!define_block(&index, 1, &why)) {
             nbt::app::log_info("dme: %02x %s: not in a defined identifier either (2c 01 %04x: %s)", it.ecu,
-                               item_name(it, name), did,
-                               r == HsfzLink::kTimeout ? "no answer"
-                               : r != HsfzLink::kOk    ? error()
-                               : negative              ? uds_nrc_text(nrc)
-                                                       : "unexpected answer");
+                               item_name(it, name), kBlockDid, why);
             return false;
         }
-        if (it.block < 0) {
-            it.block = block_count_++;
-        }
-        ++it.tries;
+        it.block = block_bytes_;
+        block_bytes_ += it.size;
+        ++block_count_;
         nbt::app::log_info("dme: %02x %s: refused alone, read in a defined identifier (%04x)", it.ecu,
-                           item_name(it, name), did);
+                           item_name(it, name), kBlockDid);
         return true;
     }
 
     void clear_blocks() {
-        for (int b = 0; b < block_count_; ++b) {
-            clear_defined(block_did(b), true);
+        if (block_count_) {
+            clear_defined(kBlockDid, true);
         }
-        block_count_ = 0;
+        block_count_ = block_bytes_ = block_tries_ = 0;
+        block_full_ = false;
     }
 
-    // A value in its own defined identifier: exactly its bytes. One the DME
-    // no longer has is defined again, a few times.
-    HsfzLink::Result read_block(Item &it, uint64_t now) {
+    // The defined identifier again, from nothing: the DME forgot it, or holds
+    // something else. `whole`: in one request, for a DME that does not add to
+    // an identifier it has; what the way there does not carry is left out.
+    void define_block_again(bool whole) {
+        int items[kMaxBlockItems], count = 0;
+        for (int i = 0; i < item_count_; ++i) {
+            if (items_[i].block >= 0 && !items_[i].dead) {
+                items[count++] = i;
+            }
+        }
+        clear_defined(kBlockDid, false);
+        block_count_ = block_bytes_ = 0;
+        block_full_ = whole;
+        ++block_tries_;
+        const size_t limit = request_limit();
+        const int room = limit ? static_cast<int>(limit - 4) / 4 : kMaxBlockItems;
+        for (int first = 0; first < count; first += room) {
+            const int n = count - first < room ? count - first : room;
+            const char *why = "";
+            const bool taken = (!whole || !first) && block_tries_ <= kMaxBlockTries && define_block(items + first, n, &why);
+            for (int i = first; i < first + n; ++i) {
+                Item &it = items_[items[i]];
+                if (!taken) {
+                    leave_out(it, 0x31);
+                    continue;
+                }
+                it.block = block_bytes_;
+                block_bytes_ += it.size;
+                ++block_count_;
+            }
+        }
+    }
+
+    // The values in the defined identifier, all in one read: each its bytes.
+    HsfzLink::Result read_block(Item &head, uint64_t now) {
         uint8_t record[512], nrc = 0;
         size_t n = 0;
-        const HsfzLink::Result r = read(it.ecu, block_did(it.block), record, &n, &nrc);
+        const HsfzLink::Result r = read(head.ecu, kBlockDid, record, &n, &nrc);
         if (r != HsfzLink::kOk || nrc == 0x21 || nrc == 0x22) {
             return r;
         }
-        if (!nrc && n == it.size) {
-            it.tries = 0;
-            store_item(it, record, n, true, now);
-        } else if (!open_block(it)) {
-            leave_out(it, nrc ? nrc : 0x10);
+        if (nrc || n != static_cast<size_t>(block_bytes_)) {
+            nbt::app::log_info("dme: %04x: %s: defined again", kBlockDid, nrc ? uds_nrc_text(nrc) : "another length");
+            define_block_again(block_full_ || !nrc);
+            return r;
+        }
+        block_tries_ = 0;
+        for (int i = 0; i < item_count_; ++i) {
+            Item &it = items_[i];
+            if (it.block >= 0 && !it.dead) {
+                store_item(it, record + it.block, it.size, true, now);
+            }
         }
         return r;
     }
@@ -1561,9 +1611,15 @@ private:
     }
 
     // Whether item i is the first live, unbatched item reading its identifier
-    // (one in its own defined identifier always is).
+    // (of those in the defined identifier: a fast one, when there is one).
     bool first_of(int i) const {
         if (items_[i].block >= 0) {
+            for (int j = 0; j < item_count_; ++j) {
+                const Item &a = items_[j];
+                if (!a.dead && a.block >= 0 && (a.fast > items_[i].fast || (a.fast == items_[i].fast && j < i))) {
+                    return false;
+                }
+            }
             return true;
         }
         for (int j = 0; j < i; ++j) {
@@ -1610,7 +1666,9 @@ private:
     ObdOwners owners_;      // which standard value gives each channel
     Item items_[kMaxItems];
     int item_count_;
-    int block_count_; // values with a defined identifier of their own
+    int block_count_, block_bytes_; // the values in kBlockDid, its record's length
+    int block_tries_;               // its definitions in a row without a read
+    bool block_full_;               // it takes no value more
     struct Batch {
         int count, bytes;  // values, record bytes
         bool defined;      // the DME has it: read every cycle

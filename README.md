@@ -108,8 +108,8 @@ session and leaves gaps when readings are missing.
   DPF page and lambda from 1 to 10 without a fuel type (`01 51`) or a filter.
   A DDE with only the narrow lambda (`01 24`) shows **2.00+** when leaner than
   2, where that reply ends, and none while its sensor is cold. A DDE value or
-  a definition file's that the DME refuses alone (`22`) is tried once through a
-  defined identifier (`2C 01 F380` and up). TEMPERATURES shows the gearbox's
+  a definition file's that the DME refuses alone (`22`) is read through the
+  defined identifier BMW's own files use (`2C 01 F303`). TEMPERATURES shows the gearbox's
   oil in place of CHARGE AIR when no charge air temperature comes. The four wheel speeds from the DSC (`29`, `DBE4`, as an F36
   gives them) when it answers. From an 8HP gearbox (`18`, `DA27` the
   selector lever, `4423` the shift program, in turn): GEAR shows **M** in

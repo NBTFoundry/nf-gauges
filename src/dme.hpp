@@ -41,7 +41,7 @@ struct DmeStatus {
 };
 
 enum {
-    kDmeMaxBatches = 8,     // dynamically defined identifiers, F300 to F307
+    kDmeMaxBatches = 8,     // dynamically defined identifiers, F300 to F308 (F303 is another's)
     kDmeBatchEntries = 20,  // values in one
     kDmeBatchBytes = 64,    // record bytes in one
     kDmeTunnelRequest = 16, // the longest request NBT Manager's MOST tunnel carries
