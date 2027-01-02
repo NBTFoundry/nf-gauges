@@ -20,8 +20,7 @@ G31 525d's DDE 8, with its own identifiers' records (identifier -> bytes).
 `edc17`: an N57 335d's DDE 7 (index 0F1F70, issue 29): its standard values in
 mode 01, no fuel type, no filter, lambda in 0x24 alone with `lambda24` as its
 data; `hidden` identifiers it refuses alone (22) but takes in a defined one
-(2C 01), F303 and no other, as BMW's files for it define (`adds=False`: a second
-definition takes the place of the first). `transfer`: the transfer case's (19) diagnostic index.
+(2C 01). `transfer`: the transfer case's (19) diagnostic index.
 
 Run alone (`python3 tests/fake_gateway.py`) it serves on 127.0.0.1:16801 and
 16811 with a slowly changing engine, for trying the desktop build:
@@ -171,12 +170,11 @@ class FakeGateway:
 
     def __init__(self, port=0, ident_port=0, refuse_tester=None, batch=True, diesel=False,
                  uds_obd=True, multi=True, omit=(), diesel01=False, diesel01b=False, nox_cold=0,
-                 forget_after=None, wheels=False, gearbox=None, dde=None, edc17=False, hidden=None, adds=True,
+                 forget_after=None, wheels=False, gearbox=None, dde=None, edc17=False, hidden=None,
                  transfer=None):
         self.engine = Engine(diesel, diesel01, diesel01b, edc17)
         self.edc17 = edc17
         self.hidden = hidden or {}
-        self.adds = adds
         self.transfer = transfer
         self.wheels = wheels
         self.gearbox = gearbox
@@ -317,11 +315,9 @@ class FakeGateway:
             if uds[1] == 0x01:
                 entries = uds[4:]
                 dynamic = [struct.unpack(">HBB", entries[i : i + 4]) for i in range(0, len(entries), 4)]
-                if self.edc17 and did != 0xF303:
-                    return bytes([0x7F, 0x2C, 0x31])
                 if any(self.record(src) is None and src not in self.hidden for src, _, _ in dynamic):
                     return bytes([0x7F, 0x2C, 0x31])
-                self.dynamic[did] = (self.dynamic.get(did, []) if self.adds else []) + dynamic
+                self.dynamic[did] = dynamic
                 return b"\x6c\x01" + uds[2:4]
         if sid == 0x01 and 2 <= len(uds) <= 7:
             out = b""

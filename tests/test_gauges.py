@@ -22,7 +22,7 @@ import tempfile
 import time
 import unittest
 
-from fake_gateway import FakeGateway
+from fake_gateway import DME, FakeGateway
 from slow_disk import Heartbeat, slow_rename
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +85,26 @@ def xvfb():
         number += chunk
     os.close(r)
     return proc, ":" + number.decode().strip()
+
+
+class Dde7Gateway(FakeGateway):
+    """The fake gateway's `edc17` 335d, taking definitions (2C 01) at F303 and no other identifier, as
+    BMW's files for it define (issue 29). `adds=False`: a second one takes the place of the first."""
+
+    def __init__(self, adds=True, **kw):
+        self.adds = adds
+        super().__init__(**kw)
+
+    def answer(self, target, uds):
+        if target != DME or uds[:2] != b"\x2c\x01":
+            return super().answer(target, uds)
+        if uds[2:4] != b"\xf3\x03":
+            return b"\x7f\x2c\x31"
+        held = self.dynamic.get(0xF303, [])
+        answer = super().answer(target, uds)
+        if self.adds and answer[0] == 0x6C:
+            self.dynamic[0xF303] = held + self.dynamic[0xF303]
+        return answer
 
 
 class App:
@@ -195,7 +215,7 @@ class GatewayTest(unittest.TestCase):
         return app
 
     def gateway(self, **kw):
-        gw = FakeGateway(**kw)
+        gw = (Dde7Gateway if kw.get("edc17") else FakeGateway)(**kw)
         self.addCleanup(gw.close)
         return gw
 
