@@ -2,3 +2,4 @@
 # <last release's tag> tests/<file>: <reason>
 v0.24.0 tests/test_package.py: the package also declares number-keys; every other check in it is unchanged
 v0.26.2 tests/gauges_test.cpp: lever 7 with the sport program is S, not M, as a G01's log shows (the maintainer's decision, 2 Jan 2027); every other check in it is unchanged
+v0.26.2 tests/test_gauges.py: values a DDE refuses alone are asked through F303, the identifier BMW's own files use, not F380, which a 335d refused (the maintainer's decision, 2 Jan 2027); every other check in it is unchanged
